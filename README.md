@@ -1,6 +1,6 @@
 # TindaFlow
 
-A point-of-sale and store-management web app for Filipino *tindahan* owners, from sari-sari stores to small chains. Built on the Laravel React starter kit.
+A point-of-sale and store-management web app for Filipino _tindahan_ owners, from sari-sari stores to small chains. Built on the Laravel React starter kit.
 
 > **Status: work in progress (v1.0).** The landing page, authentication, a sample dashboard and a superadmin area are in place. The core POS features (products, inventory, orders, payments) are not built yet. See [Roadmap](#roadmap).
 
@@ -14,13 +14,13 @@ A point-of-sale and store-management web app for Filipino *tindahan* owners, fro
 
 ## Tech stack
 
-| Layer | Tools |
-| --- | --- |
-| Backend | PHP 8.3+, Laravel 13, Laravel Fortify, Laravel Wayfinder |
+| Layer    | Tools                                                                            |
+| -------- | -------------------------------------------------------------------------------- |
+| Backend  | PHP 8.3+, Laravel 13, Laravel Fortify, Laravel Wayfinder                         |
 | Frontend | React 19, TypeScript, Inertia 3, Tailwind CSS 4, shadcn/ui (Radix), Lucide icons |
-| Build | Vite 8 through Vite+ (`vp`) |
-| Database | SQLite by default (change `DB_CONNECTION` in `.env`) |
-| Quality | Pest, Larastan (PHPStan), Laravel Pint, GitHub Actions |
+| Build    | Vite 8 through Vite+ (`vp`)                                                      |
+| Database | SQLite by default (change `DB_CONNECTION` in `.env`)                             |
+| Quality  | Pest, Larastan (PHPStan), Laravel Pint, GitHub Actions                           |
 
 ## Getting started
 
@@ -43,17 +43,17 @@ The superadmin is one fixed account that comes from your `.env`, so no password 
 
 1. Add these to `.env`:
 
-   ```dotenv
-   SUPERADMIN_NAME="Your Name"
-   SUPERADMIN_EMAIL=you@example.com
-   SUPERADMIN_PASSWORD=use-a-long-unique-password
-   ```
+    ```dotenv
+    SUPERADMIN_NAME="Your Name"
+    SUPERADMIN_EMAIL=you@example.com
+    SUPERADMIN_PASSWORD=use-a-long-unique-password
+    ```
 
 2. Run the seeder:
 
-   ```bash
-   php artisan db:seed --class=SuperadminSeeder
-   ```
+    ```bash
+    php artisan db:seed --class=SuperadminSeeder
+    ```
 
 3. Sign in at <http://localhost:8000/superadmin/login>.
 
@@ -61,15 +61,15 @@ Running the seeder again updates the account to match your `.env`. If the email 
 
 ## Useful commands
 
-| Command | What it does |
-| --- | --- |
-| `composer dev` | Run the app in development |
-| `composer test` | Pint style check, PHPStan, then the Pest test suite |
-| `composer lint` | Fix PHP code style with Pint |
-| `composer ci:check` | Everything CI runs: frontend check, `tsc`, then `composer test` |
-| `npm run check` / `npm run check:fix` | Frontend lint and format check, or fix |
-| `npm run types:check` | TypeScript type check (run `composer dev` or `npm run build` once first so the generated Wayfinder routes exist) |
-| `npm run build` | Production build |
+| Command                               | What it does                                                                                                     |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `composer dev`                        | Run the app in development                                                                                       |
+| `composer test`                       | Pint style check, PHPStan, then the Pest test suite                                                              |
+| `composer lint`                       | Fix PHP code style with Pint                                                                                     |
+| `composer ci:check`                   | Everything CI runs: frontend check, `tsc`, then `composer test`                                                  |
+| `npm run check` / `npm run check:fix` | Frontend lint and format check, or fix                                                                           |
+| `npm run types:check`                 | TypeScript type check (run `composer dev` or `npm run build` once first so the generated Wayfinder routes exist) |
+| `npm run build`                       | Production build                                                                                                 |
 
 ## Project structure
 
