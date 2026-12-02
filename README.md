@@ -1,0 +1,105 @@
+# TindaFlow
+
+A point-of-sale and store-management web app for Filipino *tindahan* owners, from sari-sari stores to small chains. Built on the Laravel React starter kit.
+
+> **Status: work in progress (v1.0).** The landing page, authentication, a sample dashboard and a superadmin area are in place. The core POS features (products, inventory, orders, payments) are not built yet. See [Roadmap](#roadmap).
+
+## What's included
+
+- **Landing page** with scroll animations, a rotating headline, and a working demo POS in the hero (add items, pick Cash, GCash or Maya, charge a sale). It also has a features section, a full interactive demo and Starter and Pro pricing cards with a monthly/yearly switch. The testimonials section stays hidden until you add real quotes in `resources/js/pages/welcome.tsx`.
+- **Authentication** with login, registration and password reset, powered by Laravel Fortify. Account settings cover profile, security and appearance (light, dark or system).
+- **Dashboard** with sales cards, an hourly chart, payment mix, recent orders, top products and low stock. It currently shows **sample data**.
+- **Superadmin area** with its own login at `/superadmin/login`. Only users with the `is_superadmin` flag can sign in there or open `/superadmin`; everyone else gets a generic "credentials incorrect" error or a 403. Its page also shows sample data for now.
+- **Theme:** a "Life Aquatic" colour palette (pale sky, deep navy, sea blue, with red and yellow highlights) defined as design tokens in `resources/css/app.css`, with a matching dark mode.
+
+## Tech stack
+
+| Layer | Tools |
+| --- | --- |
+| Backend | PHP 8.3+, Laravel 13, Laravel Fortify, Laravel Wayfinder |
+| Frontend | React 19, TypeScript, Inertia 3, Tailwind CSS 4, shadcn/ui (Radix), Lucide icons |
+| Build | Vite 8 through Vite+ (`vp`) |
+| Database | SQLite by default (change `DB_CONNECTION` in `.env`) |
+| Quality | Pest, Larastan (PHPStan), Laravel Pint, GitHub Actions |
+
+## Getting started
+
+**Requirements:** PHP 8.3 or newer, Composer 2, Node.js 22 and npm.
+
+```bash
+git clone https://github.com/neofrank1/TindaFlow.git
+cd TindaFlow
+git checkout v1.0
+
+composer setup   # installs dependencies, creates .env, generates the key, migrates, builds assets
+composer dev     # starts the local development environment
+```
+
+Then open <http://localhost:8000>.
+
+### Create the superadmin account
+
+The superadmin is one fixed account that comes from your `.env`, so no password lives in the repository.
+
+1. Add these to `.env`:
+
+   ```dotenv
+   SUPERADMIN_NAME="Your Name"
+   SUPERADMIN_EMAIL=you@example.com
+   SUPERADMIN_PASSWORD=use-a-long-unique-password
+   ```
+
+2. Run the seeder:
+
+   ```bash
+   php artisan db:seed --class=SuperadminSeeder
+   ```
+
+3. Sign in at <http://localhost:8000/superadmin/login>.
+
+Running the seeder again updates the account to match your `.env`. If the email or password is missing, the seeder skips the account and writes a warning to the log. Avoid plain `php artisan db:seed`, which also creates a `test@example.com` demo user.
+
+## Useful commands
+
+| Command | What it does |
+| --- | --- |
+| `composer dev` | Run the app in development |
+| `composer test` | Pint style check, PHPStan, then the Pest test suite |
+| `composer lint` | Fix PHP code style with Pint |
+| `composer ci:check` | Everything CI runs: frontend check, `tsc`, then `composer test` |
+| `npm run check` / `npm run check:fix` | Frontend lint and format check, or fix |
+| `npm run types:check` | TypeScript type check (run `composer dev` or `npm run build` once first so the generated Wayfinder routes exist) |
+| `npm run build` | Production build |
+
+## Project structure
+
+```
+app/Http/Controllers/        Superadmin login and other controllers
+app/Http/Middleware/         Superadmin gate and Inertia/appearance middleware
+config/tindaflow.php         Static superadmin settings (read from .env)
+database/migrations/         Users, cache, jobs, is_superadmin flag
+database/seeders/            SuperadminSeeder
+resources/js/pages/          welcome, dashboard, auth/*, settings/*, superadmin/*
+resources/js/components/     UI components, including landing/* (demo POS, animations)
+routes/web.php               Public, authenticated and superadmin routes
+tests/Feature/               Auth, settings, dashboard and superadmin tests
+```
+
+## Continuous integration
+
+The `tests` workflow in `.github/workflows` runs `composer setup` and then `composer ci:check` on PHP 8.4 and Node 22. It runs on pull requests and on pushes to `main`.
+
+## Roadmap
+
+Not built yet:
+
+- [ ] Products, categories and stock tracking
+- [ ] Orders, checkout and payment records (cash, GCash, Maya)
+- [ ] Customers and an utang (credit) tracker
+- [ ] Real data on the dashboard and superadmin pages
+- [ ] Stores and roles (owner, manager, cashier), with data isolated per store
+- [ ] Plans, trials and billing for a hosted (SaaS) version
+
+## License
+
+No license has been chosen for this project yet. The Laravel starter kit it is based on is MIT licensed.
