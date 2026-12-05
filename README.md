@@ -59,6 +59,16 @@ The superadmin is one fixed account that comes from your `.env`, so no password 
 
 Running the seeder again updates the account to match your `.env`. If the email or password is missing, the seeder skips the account and writes a warning to the log. Avoid plain `php artisan db:seed`, which also creates a `test@example.com` demo user.
 
+### Load sample products
+
+To fill the database with the sample catalogue from the landing page demo (12 products in 3 categories), run:
+
+```bash
+php artisan db:seed --class=DemoProductSeeder
+```
+
+It is safe to run more than once.
+
 ## Useful commands
 
 | Command                               | What it does                                                                                                     |
@@ -93,7 +103,8 @@ The `tests` workflow in `.github/workflows` runs `composer setup` and then `comp
 
 Not built yet:
 
-- [ ] Products, categories and stock tracking
+- [x] Database tables and models for categories, products, customers, orders, order items and payments
+- [ ] Product and stock management pages
 - [ ] Orders, checkout and payment records (cash, GCash, Maya)
 - [ ] Customers and an utang (credit) tracker
 - [ ] Real data on the dashboard and superadmin pages
