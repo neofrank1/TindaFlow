@@ -6,11 +6,11 @@ A point-of-sale and store-management web app for Filipino _tindahan_ owners, fro
 
 ## What's included
 
-- **Landing page** with scroll animations, a rotating headline, and a working demo POS in the hero (add items, pick Cash, GCash or Maya, charge a sale). It also has a features section, a full interactive demo and Starter and Pro pricing cards with a monthly/yearly switch. The testimonials section stays hidden until you add real quotes in `resources/js/pages/welcome.tsx`.
+- **Landing page** in a dark navy theme with scroll reveals, a rotating headline, a clickable mini register in the hero and a full interactive POS demo (search, categories, stock, suki discount, Cash, GCash or Utang checkout and a receipt). It also has a features section with detail popups, a "kita" profit calculator and Starter and Pro pricing with a monthly/annual switch. The demo uses sample data only.
 - **Authentication** with login, registration and password reset, powered by Laravel Fortify. Account settings cover profile, security and appearance (light, dark or system).
 - **Dashboard** with sales cards, an hourly chart, payment mix, recent orders, top products and low stock. It currently shows **sample data**.
 - **Superadmin area** with its own login at `/superadmin/login`. Only users with the `is_superadmin` flag can sign in there or open `/superadmin`; everyone else gets a generic "credentials incorrect" error or a 403. Its page also shows sample data for now.
-- **Theme:** a "Life Aquatic" colour palette (pale sky, deep navy, sea blue, with red and yellow highlights) defined as design tokens in `resources/css/app.css`, with a matching dark mode.
+- **Theme:** a "Life Aquatic" colour palette in the app (the landing page uses its own navy theme) (pale sky, deep navy, sea blue, with red and yellow highlights) defined as design tokens in `resources/css/app.css`, with a matching dark mode.
 
 ## Tech stack
 
