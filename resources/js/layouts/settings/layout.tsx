@@ -1,8 +1,14 @@
 import { Link, usePage } from '@inertiajs/react';
-import { LayoutGrid, ShieldCheck, Settings } from 'lucide-react';
+import {
+    BookMarked,
+    Boxes,
+    LayoutGrid,
+    ReceiptText,
+    ShieldCheck,
+} from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import { useCurrentUrl } from '@/hooks/use-current-url';
-import StoreShell, { navBase, navOff, navOn } from '@/layouts/store-shell';
+import StoreShell, { navBase, navOff } from '@/layouts/store-shell';
 import { cn, toUrl } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import { edit } from '@/routes/profile';
@@ -13,6 +19,34 @@ import type { BreadcrumbItem, NavItem } from '@/types';
 const tabs: NavItem[] = [
     { title: 'Profile', href: edit(), icon: null },
     { title: 'Security', href: editSecurity(), icon: null },
+];
+
+// The dashboard opens the matching view from these query strings.
+const links = [
+    {
+        label: 'Dashboard',
+        href: dashboard().url,
+        icon: LayoutGrid,
+        tone: 'text-sky-400',
+    },
+    {
+        label: 'Quick POS counter',
+        href: `${dashboard().url}?pos=1`,
+        icon: ReceiptText,
+        tone: 'text-emerald-400',
+    },
+    {
+        label: 'Paninda & stock',
+        href: `${dashboard().url}?view=inventory`,
+        icon: Boxes,
+        tone: 'text-amber-300',
+    },
+    {
+        label: 'Suki utang',
+        href: `${dashboard().url}?view=utang`,
+        icon: BookMarked,
+        tone: 'text-sky-400',
+    },
 ];
 
 export default function SettingsLayout({
@@ -26,16 +60,15 @@ export default function SettingsLayout({
             title="Settings"
             nav={
                 <>
-                    <Link href={dashboard()} className={cn(navBase, navOff)}>
-                        <LayoutGrid className="size-4 text-sky-400" /> Dashboard
-                    </Link>
-                    <Link
-                        href={edit()}
-                        aria-current="page"
-                        className={cn(navBase, navOn)}
-                    >
-                        <Settings className="size-4 text-amber-300" /> Settings
-                    </Link>
+                    {links.map(({ label, href, icon: Icon, tone }) => (
+                        <Link
+                            key={label}
+                            href={href}
+                            className={cn(navBase, navOff)}
+                        >
+                            <Icon className={cn('size-4', tone)} /> {label}
+                        </Link>
+                    ))}
                     {auth.user?.is_superadmin && (
                         <Link
                             href="/superadmin"

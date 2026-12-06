@@ -62,8 +62,18 @@ function Card({
 export default function Dashboard({ store }: { store: StoreInfo | null }) {
     const { auth } = usePage().props;
 
-    const [view, setView] = useState<View>('dashboard');
-    const [drawer, setDrawer] = useState(false);
+    const [view, setView] = useState<View>(() => {
+        const requested = new URLSearchParams(window.location.search).get(
+            'view',
+        );
+
+        return requested === 'inventory' || requested === 'utang'
+            ? requested
+            : 'dashboard';
+    });
+    const [drawer, setDrawer] = useState(
+        () => new URLSearchParams(window.location.search).get('pos') === '1',
+    );
     const [metrics, setMetrics] = useState(initialMetrics);
     const [orders, setOrders] = useState<Order[]>(initialOrders);
     const [inventory, setInventory] = useState(initialInventory);
