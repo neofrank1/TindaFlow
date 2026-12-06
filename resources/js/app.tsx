@@ -15,6 +15,7 @@ void createInertiaApp({
             case name === 'welcome':
                 return null;
             case name === 'auth/register':
+            case name === 'auth/login':
                 return null;
             case name.startsWith('auth/'):
                 return AuthLayout;

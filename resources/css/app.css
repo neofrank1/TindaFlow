@@ -230,12 +230,14 @@ html {
     --color-navy-900: #09111e;
     --color-navy-850: #0d1729;
     --color-navy-800: #111e32;
+    --color-navy-750: #131f33;
     --color-navy-700: #1a2c46;
     --color-navy-600: #243b5e;
 
     --animate-float-delayed: float 5s ease-in-out 1.2s infinite;
     --animate-pulse-glow: pulse-glow 2.6s ease-in-out infinite;
     --animate-blob: blob 14s ease-in-out infinite;
+    --animate-shake: shake 0.35s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 
     @keyframes pulse-glow {
         0%,
@@ -244,6 +246,26 @@ html {
         }
         50% {
             box-shadow: 0 0 0 10px rgb(56 189 248 / 0);
+        }
+    }
+
+    @keyframes shake {
+        10%,
+        90% {
+            transform: translate3d(-2px, 0, 0);
+        }
+        20%,
+        80% {
+            transform: translate3d(4px, 0, 0);
+        }
+        30%,
+        50%,
+        70% {
+            transform: translate3d(-6px, 0, 0);
+        }
+        40%,
+        60% {
+            transform: translate3d(6px, 0, 0);
         }
     }
 
