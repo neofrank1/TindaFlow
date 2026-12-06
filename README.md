@@ -7,6 +7,7 @@ A point-of-sale and store-management web app for Filipino _tindahan_ owners, fro
 ## What's included
 
 - **Landing page** in a dark navy theme with scroll reveals, a rotating headline, a clickable mini register in the hero and a full interactive POS demo (search, categories, stock, suki discount, Cash, GCash or Utang checkout and a receipt). It also has a features section with detail popups, a "kita" profit calculator and Starter and Pro pricing with a monthly/annual switch. The demo uses sample data only.
+- **Registration wizard** in four steps (owner info, store profile, starter paninda, plan and launch) with a live store preview. It creates the owner, their store, a store code and a 14-day Pro trial if chosen. Mobile numbers are saved but not yet verified by SMS, and billing is not connected.
 - **Authentication** with login, registration and password reset, powered by Laravel Fortify. Account settings cover profile, security and appearance (light, dark or system).
 - **Dashboard** with sales cards, an hourly chart, payment mix, recent orders, top products and low stock. It currently shows **sample data**.
 - **Superadmin area** with its own login at `/superadmin/login`. Only users with the `is_superadmin` flag can sign in there or open `/superadmin`; everyone else gets a generic "credentials incorrect" error or a 403. Its page also shows sample data for now.

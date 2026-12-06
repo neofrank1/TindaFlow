@@ -93,13 +93,49 @@ const statusClass: Record<string, string> = {
     Pending: 'bg-secondary text-muted-foreground',
 };
 
-export default function Dashboard() {
+type StoreInfo = {
+    name: string;
+    code: string;
+    location: string | null;
+    businessType: string;
+    plan: string;
+    trialEndsAt: string | null;
+};
+
+export default function Dashboard({ store }: { store: StoreInfo | null }) {
     const max = Math.max(...hourly.map((d) => d.v));
 
     return (
         <>
             <Head title="Dashboard" />
             <div className="flex h-full flex-1 flex-col gap-6 overflow-x-auto rounded-xl p-4 md:p-6">
+                {store && (
+                    <Card>
+                        <CardContent className="flex flex-wrap items-center justify-between gap-4 pt-6">
+                            <div>
+                                <p className="text-lg font-semibold">
+                                    Mabuhay! {store.name} is ready.
+                                </p>
+                                <p className="text-sm text-muted-foreground">
+                                    {store.businessType}
+                                    {store.location && ` • ${store.location}`}
+                                    {' • '}
+                                    {store.plan}
+                                    {store.trialEndsAt &&
+                                        ` (trial until ${store.trialEndsAt})`}
+                                </p>
+                            </div>
+                            <div className="text-right">
+                                <p className="text-xs text-muted-foreground">
+                                    Store code
+                                </p>
+                                <p className="font-mono text-lg font-semibold">
+                                    {store.code}
+                                </p>
+                            </div>
+                        </CardContent>
+                    </Card>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex flex-col gap-1">
                         <h1 className="text-2xl font-bold tracking-tight">
