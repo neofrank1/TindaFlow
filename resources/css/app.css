@@ -133,6 +133,39 @@
     --sidebar-ring: oklch(0.74 0.1 235);
 }
 
+/* Navy palette for the signed-in app. StoreShell adds this class to <html>
+   while it is mounted, so shadcn components and dialogs match the new design. */
+.navy-dark {
+    color-scheme: dark;
+    --background: #070d17;
+    --foreground: #f8fafc;
+    --card: #0e1726;
+    --card-foreground: #f8fafc;
+    --popover: #0e1726;
+    --popover-foreground: #f8fafc;
+    --primary: #38bdf8;
+    --primary-foreground: #060c16;
+    --secondary: #131f33;
+    --secondary-foreground: #f8fafc;
+    --muted: #131f33;
+    --muted-foreground: #94a3b8;
+    --accent: #131f33;
+    --accent-foreground: #f8fafc;
+    --destructive: #ef4444;
+    --destructive-foreground: #f8fafc;
+    --border: #1b2c47;
+    --input: #1b2c47;
+    --ring: #38bdf8;
+    --sidebar: #04080f;
+    --sidebar-foreground: #f8fafc;
+    --sidebar-primary: #38bdf8;
+    --sidebar-primary-foreground: #060c16;
+    --sidebar-accent: #0e1726;
+    --sidebar-accent-foreground: #f8fafc;
+    --sidebar-border: #1b2c47;
+    --sidebar-ring: #38bdf8;
+}
+
 html {
     scroll-behavior: smooth;
 }
