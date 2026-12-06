@@ -10,7 +10,7 @@ A point-of-sale and store-management web app for Filipino _tindahan_ owners, fro
 - **Authentication** with login, registration and password reset, powered by Laravel Fortify. Account settings cover profile, security and appearance (light, dark or system).
 - **Dashboard** with sales cards, an hourly chart, payment mix, recent orders, top products and low stock. It currently shows **sample data**.
 - **Superadmin area** with its own login at `/superadmin/login`. Only users with the `is_superadmin` flag can sign in there or open `/superadmin`; everyone else gets a generic "credentials incorrect" error or a 403. Its page also shows sample data for now.
-- **Theme:** a "Life Aquatic" colour palette in the app (the landing page uses its own navy theme) (pale sky, deep navy, sea blue, with red and yellow highlights) defined as design tokens in `resources/css/app.css`, with a matching dark mode.
+- **Theme:** a "Life Aquatic" colour palette (pale sky, deep navy, sea blue, with red and yellow highlights) for the app, while the landing page uses its own navy theme. It is defined as design tokens in `resources/css/app.css`, with a matching dark mode.
 
 ## Tech stack
 
