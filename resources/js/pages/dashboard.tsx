@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     BookMarked,
     Boxes,
@@ -8,29 +8,18 @@ import {
     Plus,
     ShieldCheck,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import { toast } from 'sonner';
 import PosDrawer from '@/components/dashboard/pos-drawer';
-import {
-    hourlySales,
-    initialInventory,
-    initialMetrics,
-    initialOrders,
-    initialSuki,
-    peso,
-} from '@/components/dashboard/sample-data';
-import type { Order, Payment } from '@/components/dashboard/sample-data';
+import { hourLabel, isLow, peso } from '@/components/dashboard/types';
+import type {
+    DashboardData,
+    InventoryItem,
+    StoreInfo,
+} from '@/components/dashboard/types';
 import StoreShell, { navBase, navOff, navOn } from '@/layouts/store-shell';
 import { cn } from '@/lib/utils';
-
-type StoreInfo = {
-    name: string;
-    code: string;
-    location: string | null;
-    businessType: string;
-    plan: string;
-    trialEndsAt: string | null;
-};
 
 type View = 'dashboard' | 'inventory' | 'utang';
 
@@ -59,7 +48,127 @@ function Card({
     );
 }
 
-export default function Dashboard({ store }: { store: StoreInfo | null }) {
+function Empty({ children }: { children: ReactNode }) {
+    return (
+        <p className="rounded-xl border border-dashed border-slate-700/80 px-4 py-6 text-center text-xs text-slate-400">
+            {children}
+        </p>
+    );
+}
+
+/** "+12%" style comparison against yesterday, or a plain note when there is nothing to compare. */
+function versus(now: number, before: number, unit = ''): string {
+    if (before === 0) {
+        return now === 0 ? 'No sales yet' : 'First sales to compare';
+    }
+
+    if (now === before) {
+        return 'Same as yesterday';
+    }
+
+    const diff = now - before;
+
+    if (unit) {
+        return `${diff > 0 ? '+' : ''}${diff} ${unit} vs yesterday`;
+    }
+
+    const pct = Math.round((diff / before) * 100);
+
+    return `${pct > 0 ? '+' : ''}${pct}% vs yesterday`;
+}
+
+const flowTone = (now: number, before: number) =>
+    before > 0 && now < before ? 'text-rose-400' : 'text-emerald-400';
+
+function AddProduct() {
+    const form = useForm({ name: '', price: '', stock: '' });
+
+    const submit = (e: FormEvent) => {
+        e.preventDefault();
+        form.post('/products', {
+            preserveScroll: true,
+            onSuccess: () => {
+                toast.success('Product added.');
+                form.reset();
+            },
+        });
+    };
+
+    const field =
+        'w-full rounded-xl border border-slate-700 bg-navy-900 px-3 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none';
+
+    return (
+        <Card className="p-5">
+            <h3 className="mb-3 font-display text-sm font-bold text-white">
+                Add a product
+            </h3>
+            <form
+                onSubmit={submit}
+                className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-start"
+            >
+                <div>
+                    <input
+                        className={field}
+                        placeholder="Product name"
+                        aria-label="Product name"
+                        value={form.data.name}
+                        onChange={(e) => form.setData('name', e.target.value)}
+                    />
+                    {form.errors.name && (
+                        <p className="mt-1 text-[11px] text-rose-400">
+                            {form.errors.name}
+                        </p>
+                    )}
+                </div>
+                <div>
+                    <input
+                        className={field}
+                        placeholder="Price (₱)"
+                        aria-label="Price in pesos"
+                        inputMode="decimal"
+                        value={form.data.price}
+                        onChange={(e) => form.setData('price', e.target.value)}
+                    />
+                    {form.errors.price && (
+                        <p className="mt-1 text-[11px] text-rose-400">
+                            {form.errors.price}
+                        </p>
+                    )}
+                </div>
+                <div>
+                    <input
+                        className={field}
+                        placeholder="Stock"
+                        aria-label="Starting stock"
+                        inputMode="numeric"
+                        value={form.data.stock}
+                        onChange={(e) => form.setData('stock', e.target.value)}
+                    />
+                    {form.errors.stock && (
+                        <p className="mt-1 text-[11px] text-rose-400">
+                            {form.errors.stock}
+                        </p>
+                    )}
+                </div>
+                <button
+                    type="submit"
+                    disabled={form.processing}
+                    className="tactile-btn rounded-xl bg-sky-400 px-4 py-2.5 text-xs font-extrabold text-navy-950 hover:bg-sky-300 disabled:opacity-60"
+                >
+                    Add
+                </button>
+            </form>
+        </Card>
+    );
+}
+
+export default function Dashboard({
+    store,
+    data,
+}: {
+    store: StoreInfo | null;
+    data: DashboardData | null;
+}) {
     const { auth } = usePage().props;
 
     const [view, setView] = useState<View>(() => {
@@ -74,137 +183,63 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
     const [drawer, setDrawer] = useState(
         () => new URLSearchParams(window.location.search).get('pos') === '1',
     );
-    const [metrics, setMetrics] = useState(initialMetrics);
-    const [orders, setOrders] = useState<Order[]>(initialOrders);
-    const [inventory, setInventory] = useState(initialInventory);
-    const [suki, setSuki] = useState(initialSuki);
-    const [hour, setHour] = useState<{ hour: string; amount: number } | null>(
+    const [hour, setHour] = useState<{ hour: number; cents: number } | null>(
         null,
     );
-    const [toast, setToast] = useState<string | null>(null);
-    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const nextOrder = useRef(10483);
-
-    useEffect(
-        () => () => {
-            if (timer.current) {
-                clearTimeout(timer.current);
-            }
-        },
-        [],
-    );
-
-    const notify = (message: string) => {
-        setToast(message);
-
-        if (timer.current) {
-            clearTimeout(timer.current);
-        }
-
-        timer.current = setTimeout(() => setToast(null), 3000);
-    };
 
     const go = (v: View) => {
         setView(v);
     };
 
-    const lowItems = inventory.filter((i) => i.stock <= i.lowThreshold);
-    const totalUtang = suki.reduce((n, u) => n + u.balance, 0);
-    const average =
-        metrics.ordersCount > 0 ? metrics.todaysSales / metrics.ordersCount : 0;
-    const payTotal =
-        metrics.payments.Cash +
-        metrics.payments['E-wallet'] +
-        metrics.payments.Utang;
-    const cashPct = Math.round((metrics.payments.Cash / payTotal) * 100);
-    const walletPct = Math.round(
-        (metrics.payments['E-wallet'] / payTotal) * 100,
-    );
-    const utangPct = Math.max(0, 100 - cashPct - walletPct);
-    const peak = hourlySales.reduce((a, b) => (b.amount > a.amount ? b : a));
-    const maxHour = peak.amount;
-    const top = [...inventory]
-        .sort((a, b) => b.soldToday - a.soldToday)
-        .slice(0, 4);
+    const inventory: InventoryItem[] = data?.inventory ?? [];
+    const suki = data?.utang ?? [];
+    const hourly = data?.hourly ?? [];
+    const lowItems = inventory.filter(isLow);
+    const totalUtang = suki.reduce((n, u) => n + u.balanceCents, 0);
+    const todaysSales = data?.todaysSalesCents ?? 0;
+    const ordersCount = data?.ordersCount ?? 0;
+    const average = ordersCount > 0 ? Math.round(todaysSales / ordersCount) : 0;
+    const yesterdayAverage =
+        data && data.yesterdayOrdersCount > 0
+            ? Math.round(data.yesterdaySalesCents / data.yesterdayOrdersCount)
+            : 0;
+    const payments = data?.payments ?? { cash: 0, ewallet: 0, utang: 0 };
+    const payTotal = payments.cash + payments.ewallet + payments.utang;
+    const pct = (n: number) =>
+        payTotal > 0 ? Math.round((n / payTotal) * 100) : 0;
+    const cashPct = pct(payments.cash);
+    const walletPct = pct(payments.ewallet);
+    const utangPct = payTotal > 0 ? Math.max(0, 100 - cashPct - walletPct) : 0;
+    const maxHour = Math.max(0, ...hourly.map((h) => h.cents));
+    const peak = maxHour > 0 ? hourly.find((h) => h.cents === maxHour) : null;
+    const hasHourly = maxHour > 0;
 
-    const restock = (id: string) => {
-        const item = inventory.find((i) => i.id === id);
-
-        if (!item) {
-            return;
-        }
-
-        setInventory((list) =>
-            list.map((i) => (i.id === id ? { ...i, stock: i.stock + 10 } : i)),
-        );
-        notify(`Restocked +10 ${item.name} (${item.stock + 10} in stock)`);
-    };
-
-    const settle = (id: string) => {
-        const u = suki.find((s) => s.id === id);
-
-        if (!u) {
-            return;
-        }
-
-        setMetrics((m) => ({ ...m, todaysSales: m.todaysSales + u.balance }));
-        setSuki((list) => list.filter((s) => s.id !== id));
-        notify(`Settled ${peso(u.balance)} utang from ${u.name}!`);
-    };
-
-    const toggleStatus = (id: string) =>
-        setOrders((list) =>
-            list.map((o) =>
-                o.id === id
-                    ? { ...o, status: o.status === 'Paid' ? 'Pending' : 'Paid' }
-                    : o,
-            ),
-        );
-
-    const complete = (
-        lines: { id: string; qty: number }[],
-        payment: Payment,
-    ) => {
-        const total = lines.reduce(
-            (n, l) =>
-                n + (inventory.find((i) => i.id === l.id)?.price ?? 0) * l.qty,
-            0,
-        );
-        const id = `#${nextOrder.current++}`;
-
-        setInventory((list) =>
-            list.map((i) => {
-                const line = lines.find((l) => l.id === i.id);
-
-                return line
-                    ? {
-                          ...i,
-                          stock: Math.max(0, i.stock - line.qty),
-                          soldToday: i.soldToday + line.qty,
-                      }
-                    : i;
-            }),
-        );
-        setMetrics((m) => ({
-            todaysSales: m.todaysSales + total,
-            ordersCount: m.ordersCount + 1,
-            payments: { ...m.payments, [payment]: m.payments[payment] + 1 },
-        }));
-        setOrders((list) => [
+    const restock = (item: InventoryItem) => {
+        router.post(
+            `/products/${item.id}/restock`,
+            {},
             {
-                id,
-                time: new Date().toLocaleTimeString('en-PH', {
-                    hour: 'numeric',
-                    minute: '2-digit',
-                }),
-                payment,
-                status: payment === 'Utang' ? 'Pending' : 'Paid',
-                total,
+                preserveScroll: true,
+                onSuccess: () =>
+                    toast.success(
+                        `Restocked +10 ${item.name} (${item.stock + 10} in stock)`,
+                    ),
             },
-            ...list,
-        ]);
-        setDrawer(false);
-        notify(`Sale ${id} recorded (${peso(total)} via ${payment})!`);
+        );
+    };
+
+    const settle = (id: number, name: string, balanceCents: number) => {
+        router.post(
+            `/utang/${id}/settle`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () =>
+                    toast.success(
+                        `Settled ${peso(balanceCents)} utang from ${name}!`,
+                    ),
+            },
+        );
     };
 
     const copyCode = async () => {
@@ -214,9 +249,11 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
 
         try {
             await navigator.clipboard.writeText(store.code);
-            notify(`Copied store code: ${store.code}`);
+            toast.success(`Copied store code: ${store.code}`);
         } catch {
-            notify('Could not copy. Select the code and copy it manually.');
+            toast.error(
+                'Could not copy. Select the code and copy it manually.',
+            );
         }
     };
 
@@ -227,7 +264,6 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
             <Head title="Dashboard" />
             <StoreShell
                 title={titles[view]}
-                badge="Sample figures for the design"
                 nav={
                     <>
                         <button
@@ -292,7 +328,7 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                 Suki utang
                             </span>
                             <span className="font-mono text-[10px] text-slate-400 tabular-nums">
-                                ₱{totalUtang.toLocaleString('en-PH')}
+                                {peso(totalUtang)}
                             </span>
                         </button>
                         {auth.user?.is_superadmin && (
@@ -341,7 +377,19 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                         </Card>
                     )}
 
-                    {view === 'dashboard' && (
+                    {!store && (
+                        <Card className="p-6 text-center">
+                            <h2 className="font-display text-lg font-bold text-white">
+                                No store on this account yet
+                            </h2>
+                            <p className="mt-1 text-xs text-slate-400">
+                                Register a store to start ringing up sales and
+                                tracking paninda.
+                            </p>
+                        </Card>
+                    )}
+
+                    {store && view === 'dashboard' && (
                         <div className="space-y-6">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div>
@@ -367,10 +415,21 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                         Today&apos;s sales
                                     </p>
                                     <p className="mt-2 font-display text-2xl font-extrabold text-white tabular-nums sm:text-3xl">
-                                        {peso(metrics.todaysSales)}
+                                        {peso(todaysSales)}
                                     </p>
-                                    <p className="mt-2 text-xs font-semibold text-emerald-400">
-                                        +12.4% vs yesterday
+                                    <p
+                                        className={cn(
+                                            'mt-2 text-xs font-semibold',
+                                            flowTone(
+                                                todaysSales,
+                                                data?.yesterdaySalesCents ?? 0,
+                                            ),
+                                        )}
+                                    >
+                                        {versus(
+                                            todaysSales,
+                                            data?.yesterdaySalesCents ?? 0,
+                                        )}
                                     </p>
                                 </Card>
                                 <Card className="p-5">
@@ -378,10 +437,14 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                         Orders
                                     </p>
                                     <p className="mt-2 font-display text-2xl font-extrabold text-white tabular-nums sm:text-3xl">
-                                        {metrics.ordersCount}
+                                        {ordersCount}
                                     </p>
                                     <p className="mt-2 text-xs font-semibold text-slate-300">
-                                        +8 vs yesterday
+                                        {versus(
+                                            ordersCount,
+                                            data?.yesterdayOrdersCount ?? 0,
+                                            'orders',
+                                        )}
                                     </p>
                                 </Card>
                                 <Card className="p-5">
@@ -392,7 +455,9 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                         {peso(average)}
                                     </p>
                                     <p className="mt-2 text-xs font-medium text-slate-400">
-                                        Same as yesterday
+                                        {yesterdayAverage > 0
+                                            ? `${peso(yesterdayAverage)} yesterday`
+                                            : 'Per order, today'}
                                     </p>
                                 </Card>
                                 <button
@@ -427,14 +492,13 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                                     <>
                                                         Selected{' '}
                                                         <strong className="text-white">
-                                                            {hour.hour.toUpperCase()}
+                                                            {hourLabel(
+                                                                hour.hour,
+                                                            ).toUpperCase()}
                                                         </strong>{' '}
                                                         · Sales:{' '}
                                                         <strong className="text-sky-400 tabular-nums">
-                                                            ₱
-                                                            {hour.amount.toLocaleString(
-                                                                'en-PH',
-                                                            )}
+                                                            {peso(hour.cents)}
                                                         </strong>
                                                     </>
                                                 ) : (
@@ -442,47 +506,59 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                                 )}
                                             </p>
                                         </div>
-                                        <span className="text-xs font-semibold text-slate-300 tabular-nums">
-                                            Peak: {peak.hour.toUpperCase()} · ₱
-                                            {peak.amount.toLocaleString(
-                                                'en-PH',
-                                            )}
-                                        </span>
+                                        {peak && (
+                                            <span className="text-xs font-semibold text-slate-300 tabular-nums">
+                                                Peak:{' '}
+                                                {hourLabel(
+                                                    peak.hour,
+                                                ).toUpperCase()}{' '}
+                                                · {peso(peak.cents)}
+                                            </span>
+                                        )}
                                     </div>
-                                    <div
-                                        className="grid h-44 grid-cols-13 items-end gap-1.5 pt-4 sm:h-48 sm:gap-2.5"
-                                        style={{
-                                            gridTemplateColumns:
-                                                'repeat(13, minmax(0, 1fr))',
-                                        }}
-                                    >
-                                        {hourlySales.map((h) => (
-                                            <button
-                                                key={h.hour}
-                                                type="button"
-                                                onMouseEnter={() => setHour(h)}
-                                                onFocus={() => setHour(h)}
-                                                onClick={() => setHour(h)}
-                                                aria-label={`${h.hour}: ₱${h.amount}`}
-                                                className="group flex h-full cursor-pointer flex-col items-center justify-end gap-2"
-                                            >
-                                                <span
-                                                    className={cn(
-                                                        'w-full rounded-md transition-all duration-200 sm:rounded-lg',
-                                                        h === peak
-                                                            ? 'bg-red-500 hover:bg-red-400'
-                                                            : 'bg-[#2B435D] hover:bg-sky-400',
-                                                    )}
-                                                    style={{
-                                                        height: `${Math.max(12, Math.round((h.amount / maxHour) * 100))}%`,
-                                                    }}
-                                                />
-                                                <span className="text-[10px] font-medium text-slate-400 group-hover:text-white">
-                                                    {h.hour}
-                                                </span>
-                                            </button>
-                                        ))}
-                                    </div>
+                                    {hasHourly ? (
+                                        <div
+                                            className="grid h-44 items-end gap-1.5 pt-4 sm:h-48 sm:gap-2.5"
+                                            style={{
+                                                gridTemplateColumns: `repeat(${hourly.length}, minmax(0, 1fr))`,
+                                            }}
+                                        >
+                                            {hourly.map((h) => (
+                                                <button
+                                                    key={h.hour}
+                                                    type="button"
+                                                    onMouseEnter={() =>
+                                                        setHour(h)
+                                                    }
+                                                    onFocus={() => setHour(h)}
+                                                    onClick={() => setHour(h)}
+                                                    aria-label={`${hourLabel(h.hour)}: ${peso(h.cents)}`}
+                                                    className="group flex h-full cursor-pointer flex-col items-center justify-end gap-2"
+                                                >
+                                                    <span
+                                                        className={cn(
+                                                            'w-full rounded-md transition-all duration-200 sm:rounded-lg',
+                                                            h === peak
+                                                                ? 'bg-red-500 hover:bg-red-400'
+                                                                : 'bg-[#2B435D] hover:bg-sky-400',
+                                                        )}
+                                                        style={{
+                                                            height: `${Math.max(4, Math.round((h.cents / maxHour) * 100))}%`,
+                                                        }}
+                                                    />
+                                                    <span className="text-[10px] font-medium text-slate-400 group-hover:text-white">
+                                                        {hourLabel(h.hour)}
+                                                    </span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <Empty>
+                                            No sales yet today. Ring up your
+                                            first sale and the hourly chart will
+                                            fill in.
+                                        </Empty>
+                                    )}
                                 </Card>
 
                                 <Card className="flex flex-col justify-between p-5 sm:p-6 lg:col-span-4">
@@ -503,14 +579,14 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                                     utangPct,
                                                     'bg-amber-300',
                                                 ],
-                                            ].map(([label, pct, color]) => (
+                                            ].map(([label, share, color]) => (
                                                 <div key={label as string}>
                                                     <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
                                                         <span className="text-slate-200">
                                                             {label as string}
                                                         </span>
                                                         <span className="text-white tabular-nums">
-                                                            {pct as number}%
+                                                            {share as number}%
                                                         </span>
                                                     </div>
                                                     <div className="h-2 w-full overflow-hidden rounded-full bg-navy-950">
@@ -520,7 +596,7 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                                                 color as string,
                                                             )}
                                                             style={{
-                                                                width: `${pct}%`,
+                                                                width: `${share}%`,
                                                             }}
                                                         />
                                                     </div>
@@ -529,8 +605,9 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                         </div>
                                     </div>
                                     <p className="mt-6 border-t border-slate-800/80 pt-3 text-[11px] text-slate-400">
-                                        Share of today&apos;s orders by payment
-                                        type.
+                                        {payTotal > 0
+                                            ? 'Share of today’s orders by payment type.'
+                                            : 'Fills in after your first sale today.'}
                                     </p>
                                 </Card>
                             </div>
@@ -541,73 +618,77 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                         <h3 className="font-display text-sm font-bold text-white sm:text-base">
                                             Recent orders
                                         </h3>
-                                        <span className="text-[11px] text-slate-400">
-                                            Tap status to toggle paid
-                                        </span>
                                     </div>
-                                    <div className="custom-scrollbar overflow-x-auto">
-                                        <table className="w-full border-collapse text-left">
-                                            <thead>
-                                                <tr className="border-b border-slate-800 text-[11px] font-semibold text-slate-400">
-                                                    <th className="pr-3 pb-3">
-                                                        Order
-                                                    </th>
-                                                    <th className="px-3 pb-3">
-                                                        Time
-                                                    </th>
-                                                    <th className="px-3 pb-3">
-                                                        Payment
-                                                    </th>
-                                                    <th className="px-3 pb-3">
-                                                        Status
-                                                    </th>
-                                                    <th className="pb-3 pl-3 text-right">
-                                                        Total
-                                                    </th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-slate-800/70 text-xs">
-                                                {orders.map((o) => (
-                                                    <tr
-                                                        key={o.id}
-                                                        className="transition-colors hover:bg-navy-850/70"
-                                                    >
-                                                        <td className="py-3 pr-3 font-mono font-bold text-white">
-                                                            {o.id}
-                                                        </td>
-                                                        <td className="px-3 py-3 text-slate-300 tabular-nums">
-                                                            {o.time}
-                                                        </td>
-                                                        <td className="px-3 py-3 text-slate-300">
-                                                            {o.payment}
-                                                        </td>
-                                                        <td className="px-3 py-3">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    toggleStatus(
-                                                                        o.id,
-                                                                    )
-                                                                }
-                                                                className={cn(
-                                                                    'rounded-full border px-2.5 py-0.5 text-[11px] font-semibold hover:brightness-110',
-                                                                    o.status ===
-                                                                        'Paid'
-                                                                        ? 'border-slate-700 bg-slate-800/90 text-slate-200'
-                                                                        : 'border-amber-300/40 bg-amber-300/20 text-amber-200',
-                                                                )}
-                                                            >
-                                                                {o.status}
-                                                            </button>
-                                                        </td>
-                                                        <td className="py-3 pl-3 text-right font-mono font-bold text-white tabular-nums">
-                                                            {peso(o.total)}
-                                                        </td>
+                                    {data && data.recentOrders.length > 0 ? (
+                                        <div className="custom-scrollbar overflow-x-auto">
+                                            <table className="w-full border-collapse text-left">
+                                                <thead>
+                                                    <tr className="border-b border-slate-800 text-[11px] font-semibold text-slate-400">
+                                                        <th className="pr-3 pb-3">
+                                                            Order
+                                                        </th>
+                                                        <th className="px-3 pb-3">
+                                                            Time
+                                                        </th>
+                                                        <th className="px-3 pb-3">
+                                                            Payment
+                                                        </th>
+                                                        <th className="px-3 pb-3">
+                                                            Status
+                                                        </th>
+                                                        <th className="pb-3 pl-3 text-right">
+                                                            Total
+                                                        </th>
                                                     </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-800/70 text-xs">
+                                                    {data.recentOrders.map(
+                                                        (o) => (
+                                                            <tr
+                                                                key={o.id}
+                                                                className="transition-colors hover:bg-navy-850/70"
+                                                            >
+                                                                <td className="py-3 pr-3 font-mono font-bold text-white">
+                                                                    {o.id}
+                                                                </td>
+                                                                <td className="px-3 py-3 text-slate-300 tabular-nums">
+                                                                    {o.time}
+                                                                </td>
+                                                                <td className="px-3 py-3 text-slate-300">
+                                                                    {o.payment}
+                                                                </td>
+                                                                <td className="px-3 py-3">
+                                                                    <span
+                                                                        className={cn(
+                                                                            'rounded-full border px-2.5 py-0.5 text-[11px] font-semibold',
+                                                                            o.status ===
+                                                                                'Pending'
+                                                                                ? 'border-amber-300/40 bg-amber-300/20 text-amber-200'
+                                                                                : 'border-slate-700 bg-slate-800/90 text-slate-200',
+                                                                        )}
+                                                                    >
+                                                                        {
+                                                                            o.status
+                                                                        }
+                                                                    </span>
+                                                                </td>
+                                                                <td className="py-3 pl-3 text-right font-mono font-bold text-white tabular-nums">
+                                                                    {peso(
+                                                                        o.totalCents,
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                        ),
+                                                    )}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    ) : (
+                                        <Empty>
+                                            No orders yet. Your latest sales
+                                            will show up here.
+                                        </Empty>
+                                    )}
                                 </Card>
 
                                 <div className="space-y-5 lg:col-span-4">
@@ -616,19 +697,26 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                             Top products today
                                         </h3>
                                         <div className="space-y-3 text-xs">
-                                            {top.map((i) => (
-                                                <div
-                                                    key={i.id}
-                                                    className="flex items-center justify-between gap-2"
-                                                >
-                                                    <span className="truncate font-medium text-slate-200">
-                                                        {i.name}
-                                                    </span>
-                                                    <span className="shrink-0 font-bold text-white tabular-nums">
-                                                        {i.soldToday} sold
-                                                    </span>
-                                                </div>
-                                            ))}
+                                            {data &&
+                                            data.topProducts.length > 0 ? (
+                                                data.topProducts.map((i) => (
+                                                    <div
+                                                        key={i.name}
+                                                        className="flex items-center justify-between gap-2"
+                                                    >
+                                                        <span className="truncate font-medium text-slate-200">
+                                                            {i.name}
+                                                        </span>
+                                                        <span className="shrink-0 font-bold text-white tabular-nums">
+                                                            {i.sold} sold
+                                                        </span>
+                                                    </div>
+                                                ))
+                                            ) : (
+                                                <p className="text-slate-400">
+                                                    Nothing sold yet today.
+                                                </p>
+                                            )}
                                         </div>
                                     </Card>
                                     <Card className="p-5">
@@ -647,7 +735,9 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                         <div className="space-y-2.5 text-xs">
                                             {lowItems.length === 0 && (
                                                 <p className="text-slate-400">
-                                                    Everything is stocked.
+                                                    {inventory.length === 0
+                                                        ? 'No products added yet.'
+                                                        : 'Everything is stocked.'}
                                                 </p>
                                             )}
                                             {lowItems.slice(0, 3).map((i) => (
@@ -661,7 +751,7 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                                     <button
                                                         type="button"
                                                         onClick={() =>
-                                                            restock(i.id)
+                                                            restock(i)
                                                         }
                                                         title="Click to restock +10"
                                                         className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-navy-950 tabular-nums transition-colors hover:bg-amber-300"
@@ -677,7 +767,7 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                         </div>
                     )}
 
-                    {view === 'inventory' && (
+                    {store && view === 'inventory' && (
                         <div className="animate-pop space-y-5 motion-reduce:animate-none">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div>
@@ -685,7 +775,8 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                         Paninda & stock
                                     </h2>
                                     <p className="text-xs text-slate-400">
-                                        Restock low items with one click so you
+                                        Low stock means 5 or fewer left by
+                                        default. Restock with one click so you
                                         never miss a customer.
                                     </p>
                                 </div>
@@ -697,71 +788,78 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                     ← Back to dashboard
                                 </button>
                             </div>
+                            <AddProduct />
                             <Card className="p-5">
-                                <div className="custom-scrollbar overflow-x-auto">
-                                    <table className="w-full border-collapse text-left">
-                                        <thead>
-                                            <tr className="border-b border-slate-800 text-[11px] font-semibold text-slate-400">
-                                                <th className="pr-3 pb-3">
-                                                    Product name
-                                                </th>
-                                                <th className="px-3 pb-3">
-                                                    Price
-                                                </th>
-                                                <th className="px-3 pb-3">
-                                                    Current stock
-                                                </th>
-                                                <th className="pb-3 pl-3 text-right">
-                                                    Quick action
-                                                </th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-800/70 text-xs">
-                                            {inventory.map((i) => (
-                                                <tr
-                                                    key={i.id}
-                                                    className="hover:bg-navy-850/70"
-                                                >
-                                                    <td className="py-3 pr-3 font-semibold text-white">
-                                                        {i.name}
-                                                    </td>
-                                                    <td className="px-3 py-3 font-mono text-slate-300 tabular-nums">
-                                                        {peso(i.price)}
-                                                    </td>
-                                                    <td className="px-3 py-3">
-                                                        <span
-                                                            className={cn(
-                                                                'rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums',
-                                                                i.stock <=
-                                                                    i.lowThreshold
-                                                                    ? 'bg-amber-100 text-navy-950'
-                                                                    : 'bg-slate-800 text-slate-200',
-                                                            )}
-                                                        >
-                                                            {i.stock} left
-                                                        </span>
-                                                    </td>
-                                                    <td className="py-3 pl-3 text-right">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                restock(i.id)
-                                                            }
-                                                            className="tactile-btn rounded-lg border border-sky-400/40 bg-sky-400/15 px-3 py-1 text-[11px] font-bold text-sky-400 hover:bg-sky-400/25"
-                                                        >
-                                                            +10 restock
-                                                        </button>
-                                                    </td>
+                                {inventory.length === 0 ? (
+                                    <Empty>
+                                        No products yet. Add your first paninda
+                                        above.
+                                    </Empty>
+                                ) : (
+                                    <div className="custom-scrollbar overflow-x-auto">
+                                        <table className="w-full border-collapse text-left">
+                                            <thead>
+                                                <tr className="border-b border-slate-800 text-[11px] font-semibold text-slate-400">
+                                                    <th className="pr-3 pb-3">
+                                                        Product name
+                                                    </th>
+                                                    <th className="px-3 pb-3">
+                                                        Price
+                                                    </th>
+                                                    <th className="px-3 pb-3">
+                                                        Current stock
+                                                    </th>
+                                                    <th className="pb-3 pl-3 text-right">
+                                                        Quick action
+                                                    </th>
                                                 </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-800/70 text-xs">
+                                                {inventory.map((i) => (
+                                                    <tr
+                                                        key={i.id}
+                                                        className="hover:bg-navy-850/70"
+                                                    >
+                                                        <td className="py-3 pr-3 font-semibold text-white">
+                                                            {i.name}
+                                                        </td>
+                                                        <td className="px-3 py-3 font-mono text-slate-300 tabular-nums">
+                                                            {peso(i.priceCents)}
+                                                        </td>
+                                                        <td className="px-3 py-3">
+                                                            <span
+                                                                className={cn(
+                                                                    'rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums',
+                                                                    isLow(i)
+                                                                        ? 'bg-amber-100 text-navy-950'
+                                                                        : 'bg-slate-800 text-slate-200',
+                                                                )}
+                                                            >
+                                                                {i.stock} left
+                                                            </span>
+                                                        </td>
+                                                        <td className="py-3 pl-3 text-right">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    restock(i)
+                                                                }
+                                                                className="tactile-btn rounded-lg border border-sky-400/40 bg-sky-400/15 px-3 py-1 text-[11px] font-bold text-sky-400 hover:bg-sky-400/25"
+                                                            >
+                                                                +10 restock
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
                             </Card>
                         </div>
                     )}
 
-                    {view === 'utang' && (
+                    {store && view === 'utang' && (
                         <div className="animate-pop space-y-5 motion-reduce:animate-none">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div>
@@ -782,9 +880,10 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                 </button>
                             </div>
                             {suki.length === 0 && (
-                                <p className="text-sm text-slate-400">
-                                    No open utang. Everyone is paid up!
-                                </p>
+                                <Empty>
+                                    No open utang. Choose Utang when ringing up
+                                    a sale to start a suki’s tab.
+                                </Empty>
                             )}
                             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                 {suki.map((u) => (
@@ -797,12 +896,17 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                                 <h4 className="font-display text-sm font-bold text-white">
                                                     {u.name}
                                                 </h4>
-                                                <span className="rounded-md bg-amber-300/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
-                                                    {u.due}
-                                                </span>
+                                                {u.since && (
+                                                    <span className="rounded-md bg-amber-300/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                                                        Since {u.since}
+                                                    </span>
+                                                )}
                                             </div>
                                             <p className="mt-1 text-xs text-slate-400">
-                                                {u.note}
+                                                {u.orders}{' '}
+                                                {u.orders === 1
+                                                    ? 'open order'
+                                                    : 'open orders'}
                                             </p>
                                         </div>
                                         <div className="flex items-center justify-between border-t border-slate-800 pt-3">
@@ -811,12 +915,18 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                                                     Balance
                                                 </span>
                                                 <span className="font-mono text-base font-bold text-amber-200 tabular-nums">
-                                                    {peso(u.balance)}
+                                                    {peso(u.balanceCents)}
                                                 </span>
                                             </div>
                                             <button
                                                 type="button"
-                                                onClick={() => settle(u.id)}
+                                                onClick={() =>
+                                                    settle(
+                                                        u.id,
+                                                        u.name,
+                                                        u.balanceCents,
+                                                    )
+                                                }
                                                 className="tactile-btn rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-400 hover:bg-emerald-500/25"
                                             >
                                                 Mark paid
@@ -834,28 +944,11 @@ export default function Dashboard({ store }: { store: StoreInfo | null }) {
                 open={drawer}
                 items={inventory}
                 onClose={() => setDrawer(false)}
-                onComplete={complete}
-                onEmpty={() =>
-                    notify('Add at least 1 product to complete a sale.')
-                }
+                onAddProducts={() => {
+                    setDrawer(false);
+                    go('inventory');
+                }}
             />
-
-            <div
-                role="status"
-                aria-live="polite"
-                className={cn(
-                    'pointer-events-none fixed right-5 bottom-5 z-[60] transition-all duration-300',
-                    toast
-                        ? 'translate-y-0 opacity-100'
-                        : 'translate-y-24 opacity-0',
-                )}
-            >
-                {toast && (
-                    <div className="rounded-2xl border border-sky-400/40 bg-navy-800 px-4 py-3 text-xs font-semibold text-white shadow-2xl">
-                        {toast}
-                    </div>
-                )}
-            </div>
         </>
     );
 }

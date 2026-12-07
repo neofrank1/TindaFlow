@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $store_id
  * @property int|null $category_id
  * @property string $name
  * @property string|null $sku
@@ -27,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $deleted_at
  */
 #[Fillable([
+    'store_id',
     'category_id',
     'name',
     'sku',

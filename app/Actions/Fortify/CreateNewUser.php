@@ -10,6 +10,7 @@ use App\Enums\Plan;
 use App\Enums\StarterPack;
 use App\Models\Store;
 use App\Models\User;
+use App\Support\PhMobile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -26,8 +27,8 @@ class CreateNewUser implements CreatesNewUsers
      */
     public function create(array $input): User
     {
-        $input['mobile'] = $this->normalizeMobile($input['mobile'] ?? null);
-        $input['gcash_number'] = $this->normalizeMobile($input['gcash_number'] ?? null);
+        $input['mobile'] = PhMobile::normalize($input['mobile'] ?? null);
+        $input['gcash_number'] = PhMobile::normalize($input['gcash_number'] ?? null);
 
         $data = Validator::make($input, [
             ...$this->profileRules(),
@@ -71,27 +72,5 @@ class CreateNewUser implements CreatesNewUsers
 
             return $user;
         });
-    }
-
-    /**
-     * Turn "0917 123 4567", "917 123 4567" or "+63 917 123 4567" into +639171234567.
-     * Anything that is not a valid Philippine mobile number is returned unchanged
-     * so the validation rule rejects it.
-     */
-    private function normalizeMobile(mixed $value): mixed
-    {
-        if (! is_string($value) || trim($value) === '') {
-            return null;
-        }
-
-        $digits = preg_replace('/\D+/', '', $value) ?? '';
-
-        if (str_starts_with($digits, '63')) {
-            $digits = substr($digits, 2);
-        } elseif (str_starts_with($digits, '0')) {
-            $digits = substr($digits, 1);
-        }
-
-        return preg_match('/^9\d{9}$/', $digits) === 1 ? '+63'.$digits : $value;
     }
 }

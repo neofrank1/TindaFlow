@@ -11,6 +11,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $store_id
  * @property string $name
  * @property string|null $phone
  * @property string|null $email
@@ -18,7 +19,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'phone', 'email', 'notes'])]
+#[Fillable(['store_id', 'name', 'phone', 'email', 'notes'])]
 class Customer extends Model
 {
     /** @use HasFactory<CustomerFactory> */

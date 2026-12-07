@@ -1,7 +1,10 @@
 <?php
 
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\OrderController;
+use App\Http\Controllers\ProductController;
 use App\Http\Controllers\SuperadminLoginController;
+use App\Http\Controllers\UtangController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
@@ -13,6 +16,10 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::post('orders', [OrderController::class, 'store'])->name('orders.store');
+    Route::post('products', [ProductController::class, 'store'])->name('products.store');
+    Route::post('products/{product}/restock', [ProductController::class, 'restock'])->name('products.restock');
+    Route::post('utang/{customer}/settle', [UtangController::class, 'settle'])->name('utang.settle');
 });
 
 Route::middleware(['auth', 'verified', 'superadmin'])->group(function () {

@@ -1,35 +1,40 @@
+import { router } from '@inertiajs/react';
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { peso } from '@/components/dashboard/sample-data';
+import { toast } from 'sonner';
+import { peso } from '@/components/dashboard/types';
 import type {
     InventoryItem,
-    Payment,
-} from '@/components/dashboard/sample-data';
+    PaymentChoice,
+} from '@/components/dashboard/types';
 import { cn } from '@/lib/utils';
 
 type Props = {
     open: boolean;
     items: InventoryItem[];
     onClose: () => void;
-    onComplete: (
-        lines: { id: string; qty: number }[],
-        payment: Payment,
-    ) => void;
-    onEmpty: () => void;
+    onAddProducts: () => void;
 };
 
-const methods: Payment[] = ['Cash', 'E-wallet', 'Utang'];
+const methods: { value: PaymentChoice; label: string }[] = [
+    { value: 'cash', label: 'Cash' },
+    { value: 'gcash', label: 'GCash' },
+    { value: 'maya', label: 'Maya' },
+    { value: 'utang', label: 'Utang' },
+];
 
-/** Slide-over "New sale" register. Works on the sample inventory only. */
+/** Slide-over "New sale" register. Saves the order to the store's books. */
 export default function PosDrawer({
     open,
     items,
     onClose,
-    onComplete,
-    onEmpty,
+    onAddProducts,
 }: Props) {
-    const [basket, setBasket] = useState<Record<string, number>>({});
-    const [payment, setPayment] = useState<Payment>('Cash');
+    const [basket, setBasket] = useState<Record<number, number>>({});
+    const [payment, setPayment] = useState<PaymentChoice>('cash');
+    const [customer, setCustomer] = useState('');
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [busy, setBusy] = useState(false);
 
     useEffect(() => {
         if (!open) {
@@ -47,25 +52,49 @@ export default function PosDrawer({
         return null;
     }
 
-    const lines = Object.entries(basket).map(([id, qty]) => ({
-        item: items.find((i) => i.id === id)!,
-        qty,
-    }));
-    const total = lines.reduce((n, l) => n + l.item.price * l.qty, 0);
+    const lines = Object.entries(basket).flatMap(([id, qty]) => {
+        const item = items.find((i) => i.id === Number(id));
+
+        return item ? [{ item, qty }] : [];
+    });
+    const total = lines.reduce((n, l) => n + l.item.priceCents * l.qty, 0);
 
     const complete = () => {
         if (lines.length === 0) {
-            onEmpty();
+            toast.error('Add at least 1 product to complete a sale.');
 
             return;
         }
 
-        onComplete(
-            lines.map((l) => ({ id: l.item.id, qty: l.qty })),
-            payment,
+        router.post(
+            '/orders',
+            {
+                items: lines.map((l) => ({
+                    product_id: l.item.id,
+                    quantity: l.qty,
+                })),
+                payment,
+                customer_name: payment === 'utang' ? customer : null,
+            },
+            {
+                preserveScroll: true,
+                onStart: () => setBusy(true),
+                onFinish: () => setBusy(false),
+                onSuccess: () => {
+                    toast.success(
+                        `Sale recorded (${peso(total)} via ${payment === 'utang' ? 'utang' : payment}).`,
+                    );
+                    setBasket({});
+                    setCustomer('');
+                    setErrors({});
+                    onClose();
+                },
+                onError: (e) => setErrors(e),
+            },
         );
-        setBasket({});
     };
+
+    const problem = errors.items ?? errors.payment ?? null;
 
     return (
         <div
@@ -99,36 +128,54 @@ export default function PosDrawer({
                 </div>
 
                 <div className="custom-scrollbar flex-1 space-y-4 overflow-y-auto py-4">
-                    <div className="grid grid-cols-2 gap-2.5">
-                        {items.slice(0, 8).map((item) => (
+                    {items.length === 0 ? (
+                        <div className="rounded-2xl border border-dashed border-slate-700 p-6 text-center">
+                            <p className="text-sm font-semibold text-white">
+                                No paninda yet
+                            </p>
+                            <p className="mt-1 text-xs text-slate-400">
+                                Add your first product before ringing up a sale.
+                            </p>
                             <button
-                                key={item.id}
                                 type="button"
-                                disabled={
-                                    item.stock - (basket[item.id] ?? 0) <= 0
-                                }
-                                onClick={() =>
-                                    setBasket((b) => ({
-                                        ...b,
-                                        [item.id]: (b[item.id] ?? 0) + 1,
-                                    }))
-                                }
-                                className="tactile-btn flex flex-col justify-between rounded-xl border border-slate-800 bg-navy-900 p-3 text-left hover:border-sky-400 hover:bg-navy-800 disabled:opacity-40"
+                                onClick={onAddProducts}
+                                className="tactile-btn mt-4 rounded-xl bg-sky-400 px-4 py-2 text-xs font-extrabold text-navy-950 hover:bg-sky-300"
                             >
-                                <span className="w-full truncate text-xs font-semibold text-white">
-                                    {item.name}
-                                </span>
-                                <span className="mt-1.5 flex w-full items-center justify-between">
-                                    <span className="font-mono text-xs font-bold text-sky-400 tabular-nums">
-                                        {peso(item.price)}
-                                    </span>
-                                    <span className="text-[10px] text-slate-400">
-                                        {item.stock} left
-                                    </span>
-                                </span>
+                                Add products
                             </button>
-                        ))}
-                    </div>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-2 gap-2.5">
+                            {items.map((item) => (
+                                <button
+                                    key={item.id}
+                                    type="button"
+                                    disabled={
+                                        item.stock - (basket[item.id] ?? 0) <= 0
+                                    }
+                                    onClick={() =>
+                                        setBasket((b) => ({
+                                            ...b,
+                                            [item.id]: (b[item.id] ?? 0) + 1,
+                                        }))
+                                    }
+                                    className="tactile-btn flex flex-col justify-between rounded-xl border border-slate-800 bg-navy-900 p-3 text-left hover:border-sky-400 hover:bg-navy-800 disabled:opacity-40"
+                                >
+                                    <span className="w-full truncate text-xs font-semibold text-white">
+                                        {item.name}
+                                    </span>
+                                    <span className="mt-1.5 flex w-full items-center justify-between">
+                                        <span className="font-mono text-xs font-bold text-sky-400 tabular-nums">
+                                            {peso(item.priceCents)}
+                                        </span>
+                                        <span className="text-[10px] text-slate-400">
+                                            {item.stock} left
+                                        </span>
+                                    </span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
 
                     <div className="rounded-2xl border border-slate-800 bg-navy-900 p-3.5">
                         <div className="mb-2 flex items-center justify-between">
@@ -161,7 +208,7 @@ export default function PosDrawer({
                                             {l.qty}× {l.item.name}
                                         </span>
                                         <span className="font-mono font-bold text-white tabular-nums">
-                                            {peso(l.item.price * l.qty)}
+                                            {peso(l.item.priceCents * l.qty)}
                                         </span>
                                     </div>
                                 ))
@@ -172,28 +219,51 @@ export default function PosDrawer({
 
                 <div className="space-y-3 border-t border-slate-800 pt-4">
                     <div
-                        className="grid grid-cols-3 gap-2"
+                        className="grid grid-cols-4 gap-2"
                         role="radiogroup"
                         aria-label="Payment method"
                     >
                         {methods.map((m) => (
                             <button
-                                key={m}
+                                key={m.value}
                                 type="button"
                                 role="radio"
-                                aria-checked={payment === m}
-                                onClick={() => setPayment(m)}
+                                aria-checked={payment === m.value}
+                                onClick={() => setPayment(m.value)}
                                 className={cn(
                                     'rounded-xl py-2 text-xs',
-                                    payment === m
+                                    payment === m.value
                                         ? 'bg-sky-400 font-bold text-navy-950'
                                         : 'border border-slate-700 bg-navy-800 font-semibold text-slate-300',
                                 )}
                             >
-                                {m}
+                                {m.label}
                             </button>
                         ))}
                     </div>
+                    {payment === 'utang' && (
+                        <div>
+                            <input
+                                type="text"
+                                value={customer}
+                                onChange={(e) => setCustomer(e.target.value)}
+                                placeholder="Suki name (e.g. Ate Rose)"
+                                aria-label="Suki name"
+                                maxLength={255}
+                                className="w-full rounded-xl border border-slate-700 bg-navy-900 px-3 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                            />
+                            {errors.customer_name && (
+                                <p className="mt-1 text-[11px] text-rose-400">
+                                    {errors.customer_name}
+                                </p>
+                            )}
+                        </div>
+                    )}
+                    {problem && (
+                        <p role="alert" className="text-[11px] text-rose-400">
+                            {problem}
+                        </p>
+                    )}
                     <div className="flex items-center justify-between px-1">
                         <span className="text-xs font-semibold text-slate-400">
                             Total amount
@@ -205,9 +275,10 @@ export default function PosDrawer({
                     <button
                         type="button"
                         onClick={complete}
-                        className="tactile-btn w-full rounded-xl bg-sky-400 py-3.5 font-display text-sm font-extrabold text-navy-950 shadow-lg shadow-sky-400/20 hover:bg-sky-300"
+                        disabled={busy}
+                        className="tactile-btn w-full rounded-xl bg-sky-400 py-3.5 font-display text-sm font-extrabold text-navy-950 shadow-lg shadow-sky-400/20 hover:bg-sky-300 disabled:opacity-60"
                     >
-                        Complete sale & update dashboard
+                        {busy ? 'Saving…' : 'Complete sale'}
                     </button>
                 </div>
             </div>

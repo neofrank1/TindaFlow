@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $store_id
  * @property int|null $customer_id
  * @property int|null $cashier_id
  * @property OrderStatus $status
@@ -23,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  */
 #[Fillable([
+    'store_id',
     'customer_id',
     'cashier_id',
     'status',
