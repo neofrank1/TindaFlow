@@ -76,7 +76,7 @@ class OrderController extends Controller
 
             $order = $store->orders()->create([
                 'customer_id' => $customerId,
-                'cashier_id' => $request->user()?->id,
+                'cashier_id' => $request->user()->id,
                 'status' => $onCredit ? OrderStatus::Pending : OrderStatus::Paid,
                 'subtotal_cents' => $subtotal,
                 'vat_cents' => 0,

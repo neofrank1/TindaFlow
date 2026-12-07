@@ -124,7 +124,7 @@ class DashboardController extends Controller
             ->groupBy('customer_id')
             ->map(fn ($orders) => [
                 'id' => $orders->first()?->customer_id,
-                'name' => $orders->first()?->customer?->name ?? 'Suki',
+                'name' => $orders->first()?->customer->name ?? 'Suki',
                 'balanceCents' => (int) $orders->sum('total_cents'),
                 'orders' => $orders->count(),
                 'since' => $orders->min('created_at')?->copy()->setTimezone(self::TIMEZONE)->format('M j'),
