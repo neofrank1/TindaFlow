@@ -13,7 +13,7 @@ type PageProps = {
     auth: Auth;
 };
 
-export default function Profile() {
+export default function Profile({ storeName }: { storeName: string | null }) {
     const { auth } = usePage<PageProps>().props;
 
     return (
@@ -26,7 +26,7 @@ export default function Profile() {
                 <Heading
                     variant="small"
                     title="Profile"
-                    description="Update your name and email address"
+                    description="Your store details and how we reach you"
                 />
 
                 <Form
@@ -38,8 +38,30 @@ export default function Profile() {
                 >
                     {({ processing, errors }) => (
                         <>
+                            {storeName !== null && (
+                                <div className="grid gap-2">
+                                    <Label htmlFor="store_name">
+                                        Store name
+                                    </Label>
+
+                                    <Input
+                                        id="store_name"
+                                        className="mt-1 block w-full"
+                                        defaultValue={storeName}
+                                        name="store_name"
+                                        required
+                                        placeholder="Store name"
+                                    />
+
+                                    <InputError
+                                        className="mt-2"
+                                        message={errors.store_name}
+                                    />
+                                </div>
+                            )}
+
                             <div className="grid gap-2">
-                                <Label htmlFor="name">Name</Label>
+                                <Label htmlFor="name">Owner name</Label>
 
                                 <Input
                                     id="name"
@@ -74,6 +96,27 @@ export default function Profile() {
                                 <InputError
                                     className="mt-2"
                                     message={errors.email}
+                                />
+                            </div>
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="mobile">
+                                    Mobile / GCash number
+                                </Label>
+
+                                <Input
+                                    id="mobile"
+                                    className="mt-1 block w-full"
+                                    defaultValue={auth.user.mobile ?? ''}
+                                    name="mobile"
+                                    type="tel"
+                                    autoComplete="tel"
+                                    placeholder="+63 917 000 0000"
+                                />
+
+                                <InputError
+                                    className="mt-2"
+                                    message={errors.mobile}
                                 />
                             </div>
 

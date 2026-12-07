@@ -1,78 +1,117 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
+import {
+    BookMarked,
+    Boxes,
+    LayoutGrid,
+    ReceiptText,
+    ShieldCheck,
+} from 'lucide-react';
 import type { PropsWithChildren } from 'react';
-import Heading from '@/components/heading';
-import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { useCurrentUrl } from '@/hooks/use-current-url';
+import StoreShell, { navBase, navOff } from '@/layouts/store-shell';
 import { cn, toUrl } from '@/lib/utils';
-import { edit as editAppearance } from '@/routes/appearance';
+import { dashboard } from '@/routes';
 import { edit } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
-import type { NavItem } from '@/types';
+import type { BreadcrumbItem, NavItem } from '@/types';
 
-const sidebarNavItems: NavItem[] = [
+// The appearance page is not linked: the signed-in app is always navy.
+const tabs: NavItem[] = [
+    { title: 'Profile', href: edit(), icon: null },
+    { title: 'Security', href: editSecurity(), icon: null },
+];
+
+// The dashboard opens the matching view from these query strings.
+const links = [
     {
-        title: 'Profile',
-        href: edit(),
-        icon: null,
+        label: 'Dashboard',
+        href: dashboard().url,
+        icon: LayoutGrid,
+        tone: 'text-sky-400',
     },
     {
-        title: 'Security',
-        href: editSecurity(),
-        icon: null,
+        label: 'Quick POS counter',
+        href: `${dashboard().url}?pos=1`,
+        icon: ReceiptText,
+        tone: 'text-emerald-400',
     },
     {
-        title: 'Appearance',
-        href: editAppearance(),
-        icon: null,
+        label: 'Paninda & stock',
+        href: `${dashboard().url}?view=inventory`,
+        icon: Boxes,
+        tone: 'text-amber-300',
+    },
+    {
+        label: 'Suki utang',
+        href: `${dashboard().url}?view=utang`,
+        icon: BookMarked,
+        tone: 'text-sky-400',
     },
 ];
 
-export default function SettingsLayout({ children }: PropsWithChildren) {
+export default function SettingsLayout({
+    children,
+}: PropsWithChildren<{ breadcrumbs?: BreadcrumbItem[] }>) {
+    const { auth } = usePage().props;
     const { isCurrentOrParentUrl } = useCurrentUrl();
 
     return (
-        <div className="px-4 py-6">
-            <Heading
-                title="Settings"
-                description="Manage your profile and account settings"
-            />
-
-            <div className="flex flex-col lg:flex-row lg:space-x-12">
-                <aside className="w-full max-w-xl lg:w-48">
-                    <nav
-                        className="flex flex-col space-y-1 space-x-0"
-                        aria-label="Settings"
-                    >
-                        {sidebarNavItems.map((item, index) => (
-                            <Button
-                                key={`${toUrl(item.href)}-${index}`}
-                                size="sm"
-                                variant="ghost"
-                                asChild
-                                className={cn('w-full justify-start', {
-                                    'bg-muted': isCurrentOrParentUrl(item.href),
-                                })}
-                            >
-                                <Link href={item.href}>
-                                    {item.icon && (
-                                        <item.icon className="h-4 w-4" />
-                                    )}
-                                    {item.title}
-                                </Link>
-                            </Button>
-                        ))}
-                    </nav>
-                </aside>
-
-                <Separator className="my-6 lg:hidden" />
-
-                <div className="flex-1 md:max-w-2xl">
-                    <section className="max-w-xl space-y-12">
-                        {children}
-                    </section>
+        <StoreShell
+            title="Settings"
+            nav={
+                <>
+                    {links.map(({ label, href, icon: Icon, tone }) => (
+                        <Link
+                            key={label}
+                            href={href}
+                            className={cn(navBase, navOff)}
+                        >
+                            <Icon className={cn('size-4', tone)} /> {label}
+                        </Link>
+                    ))}
+                    {auth.user?.is_superadmin && (
+                        <Link
+                            href="/superadmin"
+                            className={cn(navBase, navOff)}
+                        >
+                            <ShieldCheck className="size-4 text-rose-400" />{' '}
+                            Superadmin
+                        </Link>
+                    )}
+                </>
+            }
+        >
+            <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 px-4 py-6 sm:px-7">
+                <div>
+                    <h2 className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+                        Settings
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-400">
+                        Manage your profile and account settings
+                    </p>
                 </div>
-            </div>
-        </div>
+
+                <nav className="flex gap-1.5" aria-label="Settings">
+                    {tabs.map((item) => (
+                        <Link
+                            key={toUrl(item.href)}
+                            href={item.href}
+                            className={cn(
+                                'rounded-xl px-4 py-2 text-xs transition-colors',
+                                isCurrentOrParentUrl(item.href)
+                                    ? 'border border-sky-400/40 bg-sky-400/15 font-bold text-sky-400'
+                                    : 'border border-slate-800 bg-navy-850 font-semibold text-slate-300 hover:text-white',
+                            )}
+                        >
+                            {item.title}
+                        </Link>
+                    ))}
+                </nav>
+
+                <section className="space-y-12 rounded-2xl border border-slate-700/20 bg-navy-800 p-5 sm:p-8 md:max-w-2xl">
+                    {children}
+                </section>
+            </main>
+        </StoreShell>
     );
 }
