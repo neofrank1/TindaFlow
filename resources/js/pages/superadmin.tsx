@@ -1,417 +1,386 @@
-import { Head } from '@inertiajs/react';
-import {
-    Activity,
-    ArrowUpRight,
-    Building2,
-    Search,
-    ShieldCheck,
-    Users,
-} from 'lucide-react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { AlertTriangle, ArrowLeft, LogOut, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { peso } from '@/components/dashboard/types';
+import SuperadminShell from '@/components/superadmin/superadmin-shell';
+import { cn } from '@/lib/utils';
+import { dashboard, logout } from '@/routes';
+import { maintenance } from '@/routes/superadmin';
+import { approvePro } from '@/routes/superadmin/stores';
 
-type User = {
+type TenantStore = {
+    id: number;
     name: string;
-    email: string;
-    business: string;
-    plan: 'Starter' | 'Pro';
-    status: 'Active' | 'Inactive';
-    lastActive: string;
-    orders: number;
-    sales: string;
+    code: string;
+    location: string;
+    ownerName: string;
+    ownerEmail: string;
+    plan: 'starter' | 'pro';
+    planLabel: 'Starter' | 'Pro';
+    billingCycle: 'monthly' | 'annual';
+    onTrial: boolean;
+    gmv30dCents: number;
+    ordersCount: number;
+    status: string;
 };
 
-// Mock data for the superadmin preview. Replace this with users and usage
-// aggregates from your admin API once it is available.
-const users: User[] = [
-    {
-        name: 'Maria Santos',
-        email: 'maria@tindahan.ph',
-        business: "Maria's Sari-sari Store",
-        plan: 'Pro',
-        status: 'Active',
-        lastActive: '2 min ago',
-        orders: 126,
-        sales: '₱44,200',
-    },
-    {
-        name: 'Jomar Reyes',
-        email: 'jomar@panaderya.ph',
-        business: "Jomar's Bakery",
-        plan: 'Pro',
-        status: 'Active',
-        lastActive: '18 min ago',
-        orders: 89,
-        sales: '₱28,450',
-    },
-    {
-        name: 'Ana Cruz',
-        email: 'ana@cruzmart.ph',
-        business: 'Cruz Mini Mart',
-        plan: 'Starter',
-        status: 'Active',
-        lastActive: '1 hr ago',
-        orders: 34,
-        sales: '₱9,780',
-    },
-    {
-        name: 'Paolo Garcia',
-        email: 'paolo@garciastore.ph',
-        business: 'Garcia General Store',
-        plan: 'Starter',
-        status: 'Inactive',
-        lastActive: '3 days ago',
-        orders: 12,
-        sales: '₱3,240',
-    },
-    {
-        name: 'Liza Mendoza',
-        email: 'liza@mendozapharmacy.ph',
-        business: 'Mendoza Pharmacy',
-        plan: 'Pro',
-        status: 'Active',
-        lastActive: 'Yesterday',
-        orders: 211,
-        sales: '₱72,600',
-    },
-    {
-        name: 'Carlo Villanueva',
-        email: 'carlo@cvstore.ph',
-        business: 'CV Neighborhood Store',
-        plan: 'Starter',
-        status: 'Inactive',
-        lastActive: 'Nov 6, 2026',
-        orders: 8,
-        sales: '₱1,920',
-    },
-];
+type Metrics = {
+    activeStores: number;
+    storesAddedToday: number;
+    proStores: number;
+    gmv30dCents: number;
+    pendingUpgradesCount: number;
+};
 
-const overview = [
-    {
-        label: 'Total users',
-        value: '1,248',
-        note: '+86 this month',
-        icon: Users,
-    },
-    {
-        label: 'Active today',
-        value: '684',
-        note: '54.8% of users',
-        icon: Activity,
-    },
-    {
-        label: 'Active businesses',
-        value: '912',
-        note: '+5.1% vs last month',
-        icon: Building2,
-    },
-    {
-        label: 'Pro subscribers',
-        value: '376',
-        note: '30.1% conversion',
-        icon: ShieldCheck,
-    },
-];
+type Props = {
+    metrics: Metrics;
+    stores: TenantStore[];
+    pendingUpgrades: TenantStore[];
+    maintenanceMode: boolean;
+};
 
-export default function Superadmin() {
+export default function Superadmin({
+    metrics,
+    stores,
+    pendingUpgrades,
+    maintenanceMode,
+}: Props) {
+    const { auth } = usePage().props;
     const [query, setQuery] = useState('');
-    const [status, setStatus] = useState<'All' | User['status']>('All');
+    const [togglingMaintenance, setTogglingMaintenance] = useState(false);
+    const [approvingId, setApprovingId] = useState<number | null>(null);
 
-    const filteredUsers = useMemo(() => {
+    const filteredStores = useMemo(() => {
         const normalized = query.trim().toLowerCase();
-        return users.filter((user) => {
-            const matchesQuery = [user.name, user.email, user.business]
+        if (!normalized) {
+            return stores;
+        }
+
+        return stores.filter((store) =>
+            [store.name, store.location, store.code, store.ownerName]
                 .join(' ')
                 .toLowerCase()
-                .includes(normalized);
-            return matchesQuery && (status === 'All' || user.status === status);
-        });
-    }, [query, status]);
+                .includes(normalized),
+        );
+    }, [query, stores]);
+
+    const handleToggleMaintenance = () => {
+        setTogglingMaintenance(true);
+        router.post(
+            maintenance.url(),
+            { enabled: !maintenanceMode },
+            {
+                preserveScroll: true,
+                onFinish: () => setTogglingMaintenance(false),
+            },
+        );
+    };
+
+    const handleApprovePro = (storeId: number) => {
+        setApprovingId(storeId);
+        router.post(
+            approvePro.url(storeId),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setApprovingId(null),
+            },
+        );
+    };
 
     return (
         <>
-            <Head title="Superadmin" />
-            <div className="flex h-full flex-1 flex-col gap-6 overflow-x-auto rounded-xl p-4 md:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div>
-                        <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary">
-                            <ShieldCheck className="size-4" /> Superadmin
-                        </div>
-                        <h1 className="text-2xl font-bold tracking-tight">
-                            TindaFlow overview
-                        </h1>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                            Monitor user activity and business usage across
-                            TindaFlow.
-                        </p>
-                    </div>
-                    <span className="rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-accent-foreground">
-                        Mock dashboard
-                    </span>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    {overview.map((item) => {
-                        const Icon = item.icon;
-                        return (
-                            <Card key={item.label} className="gap-2 p-5">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-sm font-medium text-muted-foreground">
-                                        {item.label}
-                                    </span>
-                                    <Icon className="size-4 text-primary" />
-                                </div>
-                                <span className="text-3xl font-bold tracking-tight">
-                                    {item.value}
+            <Head title="Superadmin Console — TindaFlow Platform Administration" />
+            <SuperadminShell
+                headerAction={
+                    <Link
+                        href={dashboard()}
+                        className="tactile-btn inline-flex items-center gap-2 rounded-xl border border-slate-700/80 bg-navy-800 px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-slate-200 hover:border-sky-400/40 hover:bg-navy-750"
+                    >
+                        <ArrowLeft className="size-3 text-slate-400" />
+                        <span>Store dashboard</span>
+                    </Link>
+                }
+            >
+                <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-7 sm:px-6 lg:px-8">
+                    <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-700/80 bg-navy-800 p-5 sm:flex-row sm:items-center sm:p-6">
+                        <div>
+                            <div className="mb-1 flex flex-wrap items-center gap-2">
+                                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-400">
+                                    AUTHENTICATED • SUPER_ADMIN
                                 </span>
-                                <span className="text-[13px] font-semibold text-accent-foreground">
-                                    {item.note}
+                                <span className="font-mono text-xs text-slate-400">
+                                    {auth.user.email}
                                 </span>
-                            </Card>
-                        );
-                    })}
-                </div>
-
-                <div className="grid gap-4 lg:grid-cols-3">
-                    <Card className="lg:col-span-2">
-                        <CardHeader className="flex-row items-center justify-between">
-                            <div>
-                                <CardTitle>Platform activity</CardTitle>
-                                <p className="mt-1 text-sm text-muted-foreground">
-                                    Daily active users for the last 7 days
-                                </p>
                             </div>
-                            <span className="flex items-center gap-1 text-sm font-semibold text-accent-foreground">
-                                <ArrowUpRight className="size-4" /> 12.4%
-                            </span>
-                        </CardHeader>
-                        <CardContent>
-                            <div
-                                className="flex h-44 items-end gap-3"
-                                role="img"
-                                aria-label="Daily active users increased over the last 7 days"
+                            <h1 className="font-display text-xl font-extrabold text-white sm:text-2xl">
+                                TindaFlow Platform Administration Console
+                            </h1>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3">
+                            <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-700 bg-navy-900 px-3.5 py-2 select-none">
+                                <input
+                                    type="checkbox"
+                                    checked={maintenanceMode}
+                                    disabled={togglingMaintenance}
+                                    onChange={handleToggleMaintenance}
+                                    data-test="maintenance-mode-toggle"
+                                    className="size-4 cursor-pointer accent-amber-400 disabled:cursor-not-allowed"
+                                />
+                                <span className="text-xs font-semibold text-slate-200">
+                                    Maintenance Mode
+                                </span>
+                            </label>
+
+                            <Link
+                                href={logout()}
+                                method="post"
+                                as="button"
+                                onClick={() => router.flushAll()}
+                                data-test="superadmin-logout-button"
+                                className="tactile-btn inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-navy-900 px-4 py-2 text-xs font-bold text-slate-200 hover:border-rose-500/40 hover:bg-rose-500/20 hover:text-rose-300"
                             >
-                                {[52, 61, 57, 70, 66, 76, 88].map(
-                                    (height, index) => (
+                                <LogOut className="size-3.5" />
+                                <span>Sign Out</span>
+                            </Link>
+                        </div>
+                    </div>
+
+                    {maintenanceMode && (
+                        <div
+                            role="status"
+                            className="flex items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-amber-500/15 px-5 py-3.5 text-xs text-amber-200"
+                        >
+                            <div className="flex items-center gap-2.5">
+                                <AlertTriangle className="size-4 shrink-0 text-amber-400" />
+                                <span>
+                                    <strong>Maintenance Mode Active:</strong>{' '}
+                                    New store sign-ups are paused while existing
+                                    POS terminals continue operating offline.
+                                </span>
+                            </div>
+                            <span className="shrink-0 font-mono text-[11px] font-bold">
+                                EDGE LOCKED
+                            </span>
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+                        <div className="rounded-2xl border border-slate-800 bg-navy-800/90 p-4">
+                            <span className="block text-[11px] font-medium text-slate-400">
+                                Active Stores
+                            </span>
+                            <span className="mt-1.5 block font-display text-xl font-extrabold text-white tabular-nums sm:text-2xl">
+                                {metrics.activeStores.toLocaleString()}
+                            </span>
+                            <span className="mt-1 block text-[11px] font-semibold text-emerald-400">
+                                +{metrics.storesAddedToday} today
+                            </span>
+                        </div>
+
+                        <div className="rounded-2xl border border-slate-800 bg-navy-800/90 p-4">
+                            <span className="block text-[11px] font-medium text-slate-400">
+                                Platform GMV
+                            </span>
+                            <span className="mt-1.5 block font-display text-xl font-extrabold text-sky-400 tabular-nums sm:text-2xl">
+                                {peso(metrics.gmv30dCents)}
+                            </span>
+                            <span className="mt-1 block text-[11px] font-medium text-slate-400">
+                                Rolling 30d
+                            </span>
+                        </div>
+
+                        <div className="rounded-2xl border border-slate-800 bg-navy-800/90 p-4">
+                            <span className="block text-[11px] font-medium text-slate-400">
+                                Pro Subscribers
+                            </span>
+                            <span className="mt-1.5 block font-display text-xl font-extrabold text-emerald-400 tabular-nums sm:text-2xl">
+                                {metrics.proStores.toLocaleString()}
+                            </span>
+                            <span className="mt-1 block font-mono text-[11px] text-slate-400">
+                                Active Pro tier
+                            </span>
+                        </div>
+
+                        <div className="rounded-2xl border border-amber-400/30 bg-navy-800/90 p-4">
+                            <span className="block text-[11px] font-medium text-amber-200/80">
+                                Upgrade Queue
+                            </span>
+                            <span className="mt-1.5 block font-display text-xl font-extrabold text-amber-400 tabular-nums sm:text-2xl">
+                                {metrics.pendingUpgradesCount}
+                            </span>
+                            <span className="mt-1 block text-[11px] font-medium text-amber-200/70">
+                                Starter stores
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className="grid gap-6 lg:grid-cols-12">
+                        <div className="space-y-4 rounded-2xl border border-slate-800 bg-navy-800 p-5 sm:p-6 lg:col-span-5">
+                            <div className="flex items-center justify-between gap-2">
+                                <div>
+                                    <h2 className="font-display text-base font-bold text-white">
+                                        Pending Pro Upgrades
+                                    </h2>
+                                    <p className="text-xs text-slate-400">
+                                        Verify store upgrades &amp; activate Pro
+                                        tier
+                                    </p>
+                                </div>
+                                <span className="rounded-full bg-amber-400 px-2.5 py-0.5 font-display text-xs font-extrabold text-navy-950 tabular-nums">
+                                    {pendingUpgrades.length}
+                                </span>
+                            </div>
+
+                            <div className="space-y-3">
+                                {pendingUpgrades.length === 0 ? (
+                                    <div className="rounded-xl border border-slate-800 bg-navy-900 p-5 text-center text-xs font-semibold text-emerald-400">
+                                        All Pro upgrade requests verified!
+                                    </div>
+                                ) : (
+                                    pendingUpgrades.map((store) => (
                                         <div
-                                            key={height}
-                                            className="flex h-full flex-1 flex-col justify-end gap-2"
+                                            key={store.id}
+                                            className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-navy-900 p-3.5"
                                         >
-                                            <div
-                                                className={
-                                                    index === 6
-                                                        ? 'rounded-md bg-primary'
-                                                        : 'rounded-md bg-primary/30'
+                                            <div className="min-w-0">
+                                                <p className="truncate text-xs font-bold text-white">
+                                                    {store.name}
+                                                </p>
+                                                <p className="truncate text-[11px] text-slate-400">
+                                                    {store.location} •{' '}
+                                                    {store.billingCycle ===
+                                                    'annual'
+                                                        ? 'Pro Annual (₱7,668)'
+                                                        : 'Pro Monthly (₱799)'}
+                                                </p>
+                                                <p className="mt-0.5 font-mono text-[10px] text-sky-400">
+                                                    {store.code}
+                                                    {store.onTrial
+                                                        ? ' • Free Trial'
+                                                        : ''}
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                disabled={
+                                                    approvingId === store.id
                                                 }
-                                                style={{ height: `${height}%` }}
-                                            />
-                                            <span className="text-center text-xs text-muted-foreground">
-                                                {
-                                                    [
-                                                        'Thu',
-                                                        'Fri',
-                                                        'Sat',
-                                                        'Sun',
-                                                        'Mon',
-                                                        'Tue',
-                                                        'Today',
-                                                    ][index]
+                                                onClick={() =>
+                                                    handleApprovePro(store.id)
                                                 }
-                                            </span>
+                                                data-test={`approve-pro-${store.id}`}
+                                                className="tactile-btn shrink-0 rounded-xl bg-emerald-500 px-3 py-1.5 font-display text-xs font-bold text-navy-950 hover:bg-emerald-400 disabled:opacity-60"
+                                            >
+                                                {approvingId === store.id
+                                                    ? 'Approving...'
+                                                    : 'Approve'}
+                                            </button>
                                         </div>
-                                    ),
+                                    ))
                                 )}
                             </div>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Plan distribution</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-5">
-                            <UsageRow
-                                label="Starter"
-                                value="872 users"
-                                percent={70}
-                            />
-                            <UsageRow
-                                label="Pro"
-                                value="376 users"
-                                percent={30}
-                                highlight
-                            />
-                            <div className="border-t pt-4 text-sm text-muted-foreground">
-                                ₱300,424 estimated monthly recurring revenue
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
+                        </div>
 
-                <Card>
-                    <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                            <CardTitle>Users & usage</CardTitle>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                                See who is using TindaFlow and their current
-                                activity.
-                            </p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                            {(['All', 'Active', 'Inactive'] as const).map(
-                                (item) => (
-                                    <button
-                                        key={item}
-                                        type="button"
-                                        onClick={() => setStatus(item)}
-                                        className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${status === item ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground hover:text-foreground'}`}
-                                    >
-                                        {item}
-                                    </button>
-                                ),
-                            )}
-                        </div>
-                    </CardHeader>
-                    <CardContent className="space-y-4 overflow-x-auto">
-                        <div className="relative max-w-sm">
-                            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                                value={query}
-                                onChange={(event) =>
-                                    setQuery(event.target.value)
-                                }
-                                placeholder="Search users or businesses"
-                                className="pl-9"
-                            />
-                        </div>
-                        <table className="w-full min-w-[790px] border-collapse text-sm">
-                            <thead>
-                                <tr className="border-b text-left text-xs text-muted-foreground">
-                                    <th className="px-3 py-3 font-semibold">
-                                        User
-                                    </th>
-                                    <th className="px-3 py-3 font-semibold">
-                                        Business
-                                    </th>
-                                    <th className="px-3 py-3 font-semibold">
-                                        Plan
-                                    </th>
-                                    <th className="px-3 py-3 font-semibold">
-                                        Last active
-                                    </th>
-                                    <th className="px-3 py-3 text-right font-semibold">
-                                        Orders
-                                    </th>
-                                    <th className="px-3 py-3 text-right font-semibold">
-                                        Sales
-                                    </th>
-                                    <th className="px-3 py-3 font-semibold">
-                                        Status
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {filteredUsers.map((user) => (
-                                    <tr
-                                        key={user.email}
-                                        className="border-b last:border-0 hover:bg-muted/40"
-                                    >
-                                        <td className="px-3 py-4">
-                                            <div className="font-semibold">
-                                                {user.name}
-                                            </div>
-                                            <div className="text-xs text-muted-foreground">
-                                                {user.email}
-                                            </div>
-                                        </td>
-                                        <td className="px-3 py-4">
-                                            {user.business}
-                                        </td>
-                                        <td className="px-3 py-4">
-                                            <span
-                                                className={
-                                                    user.plan === 'Pro'
-                                                        ? 'rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary'
-                                                        : 'rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold'
-                                                }
+                        <div className="space-y-4 rounded-2xl border border-slate-800 bg-navy-800 p-5 sm:p-6 lg:col-span-7">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h2 className="font-display text-base font-bold text-white">
+                                        Tenant Stores Directory
+                                    </h2>
+                                    <p className="text-xs text-slate-400">
+                                        Live status across registered Philippine
+                                        stores
+                                    </p>
+                                </div>
+                                <div className="relative">
+                                    <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-400" />
+                                    <input
+                                        type="text"
+                                        value={query}
+                                        onChange={(e) =>
+                                            setQuery(e.target.value)
+                                        }
+                                        placeholder="Filter store or city..."
+                                        className="rounded-xl border border-slate-700 bg-navy-900 py-2 pr-3.5 pl-8.5 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="custom-scrollbar overflow-x-auto">
+                                <table className="w-full border-collapse text-left">
+                                    <thead>
+                                        <tr className="border-b border-slate-800 text-[11px] font-semibold text-slate-400">
+                                            <th className="pr-3 pb-3">
+                                                Store &amp; Code
+                                            </th>
+                                            <th className="px-3 pb-3">
+                                                Location
+                                            </th>
+                                            <th className="px-3 pb-3">Tier</th>
+                                            <th className="px-3 pb-3">
+                                                30d GMV
+                                            </th>
+                                            <th className="pb-3 pl-3 text-right">
+                                                Status
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-800/70 text-xs">
+                                        {filteredStores.map((store) => (
+                                            <tr
+                                                key={store.id}
+                                                className="hover:bg-navy-850/70"
                                             >
-                                                {user.plan}
-                                            </span>
-                                        </td>
-                                        <td className="px-3 py-4 text-muted-foreground">
-                                            {user.lastActive}
-                                        </td>
-                                        <td className="px-3 py-4 text-right font-semibold">
-                                            {user.orders}
-                                        </td>
-                                        <td className="px-3 py-4 text-right font-semibold">
-                                            {user.sales}
-                                        </td>
-                                        <td className="px-3 py-4">
-                                            <span
-                                                className={
-                                                    user.status === 'Active'
-                                                        ? 'inline-flex items-center gap-1.5 text-xs font-semibold text-accent-foreground'
-                                                        : 'inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground'
-                                                }
-                                            >
-                                                <span
-                                                    className={
-                                                        user.status === 'Active'
-                                                            ? 'size-2 rounded-full bg-accent-foreground'
-                                                            : 'size-2 rounded-full bg-muted-foreground'
-                                                    }
-                                                />
-                                                {user.status}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                        {filteredUsers.length === 0 && (
-                            <p className="py-8 text-center text-sm text-muted-foreground">
-                                No users match your filters.
-                            </p>
-                        )}
-                    </CardContent>
-                </Card>
-            </div>
+                                                <td className="py-3 pr-3">
+                                                    <p className="font-semibold text-white">
+                                                        {store.name}
+                                                    </p>
+                                                    <p className="font-mono text-[10px] text-slate-400">
+                                                        {store.code}
+                                                    </p>
+                                                </td>
+                                                <td className="px-3 py-3 text-slate-300">
+                                                    {store.location}
+                                                </td>
+                                                <td className="px-3 py-3">
+                                                    <span
+                                                        className={cn(
+                                                            'rounded-full border px-2 py-0.5 text-[10px] font-bold',
+                                                            store.plan === 'pro'
+                                                                ? 'border-sky-400/30 bg-sky-400/15 text-sky-400'
+                                                                : 'border-slate-700 bg-slate-800 text-slate-300',
+                                                        )}
+                                                    >
+                                                        {store.planLabel}
+                                                    </span>
+                                                </td>
+                                                <td className="px-3 py-3 font-mono font-bold text-white tabular-nums">
+                                                    {peso(store.gmv30dCents)}
+                                                </td>
+                                                <td className="py-3 pl-3 text-right">
+                                                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
+                                                        <span className="size-1.5 rounded-full bg-emerald-400" />
+                                                        {store.status}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                                {filteredStores.length === 0 && (
+                                    <p className="py-8 text-center text-xs text-slate-400">
+                                        {stores.length === 0
+                                            ? 'No tenant stores registered yet.'
+                                            : 'No stores match your filter.'}
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </main>
+            </SuperadminShell>
         </>
     );
 }
-
-function UsageRow({
-    label,
-    value,
-    percent,
-    highlight = false,
-}: {
-    label: string;
-    value: string;
-    percent: number;
-    highlight?: boolean;
-}) {
-    return (
-        <div className="space-y-2">
-            <div className="flex justify-between text-sm">
-                <span>{label}</span>
-                <span className="font-semibold">{value}</span>
-            </div>
-            <div className="h-2.5 rounded-full bg-secondary">
-                <div
-                    className={
-                        highlight
-                            ? 'h-full rounded-full bg-primary'
-                            : 'h-full rounded-full bg-primary/35'
-                    }
-                    style={{ width: `${percent}%` }}
-                />
-            </div>
-        </div>
-    );
-}
-
-Superadmin.layout = {
-    breadcrumbs: [{ title: 'Superadmin', href: '/superadmin' }],
-};

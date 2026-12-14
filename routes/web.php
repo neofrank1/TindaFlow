@@ -3,6 +3,7 @@
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\SuperadminController;
 use App\Http\Controllers\SuperadminLoginController;
 use App\Http\Controllers\UtangController;
 use Illuminate\Support\Facades\Route;
@@ -28,7 +29,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 });
 
 Route::middleware(['auth', 'verified', 'superadmin'])->group(function () {
-    Route::inertia('superadmin', 'superadmin')->name('superadmin');
+    Route::get('superadmin', [SuperadminController::class, 'index'])->name('superadmin');
+    Route::post('superadmin/maintenance', [SuperadminController::class, 'toggleMaintenance'])->name('superadmin.maintenance');
+    Route::post('superadmin/stores/{store}/approve-pro', [SuperadminController::class, 'approvePro'])->name('superadmin.stores.approve-pro');
 });
 
 require __DIR__.'/settings.php';

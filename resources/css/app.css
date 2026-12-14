@@ -332,6 +332,21 @@ html {
         background-size: 40px 40px;
     }
 
+    .arch-grid {
+        background-size: 38px 38px;
+        background-image:
+            linear-gradient(
+                to right,
+                rgb(56 189 248 / 0.045) 1px,
+                transparent 1px
+            ),
+            linear-gradient(
+                to bottom,
+                rgb(56 189 248 / 0.045) 1px,
+                transparent 1px
+            );
+    }
+
     .tactile-btn {
         transition:
             transform 0.1s ease,

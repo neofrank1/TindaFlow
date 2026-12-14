@@ -17,10 +17,10 @@ void createInertiaApp({
             case name === 'dashboard':
             case name === 'auth/register':
             case name === 'auth/login':
+            case name === 'superadmin/login':
+            case name === 'superadmin':
                 return null;
             case name.startsWith('auth/'):
-                return AuthLayout;
-            case name === 'superadmin/login':
                 return AuthLayout;
             case name.startsWith('settings/'):
                 return SettingsLayout;
