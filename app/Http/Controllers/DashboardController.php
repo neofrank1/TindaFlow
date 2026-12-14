@@ -25,7 +25,7 @@ class DashboardController extends Controller
         $store = $request->user()?->store;
 
         if ($store === null) {
-            return Inertia::render('dashboard', ['store' => null, 'data' => null]);
+            return Inertia::render('dashboard', ['store' => null, 'data' => null, 'starterPacks' => []]);
         }
 
         return Inertia::render('dashboard', [
@@ -38,6 +38,7 @@ class DashboardController extends Controller
                 'trialEndsAt' => $store->trial_ends_at?->toFormattedDateString(),
             ],
             'data' => $this->data($store),
+            'starterPacks' => $store->starter_packs,
         ]);
     }
 
@@ -116,6 +117,27 @@ class DashboardController extends Controller
             ])
             ->values();
 
+        $orders = $store->orders()
+            ->with(['items', 'payments:id,order_id,method', 'customer:id,name'])
+            ->latest()
+            ->limit(50)
+            ->get()
+            ->map(fn (Order $order) => [
+                'id' => $order->id,
+                'number' => '#'.$order->id,
+                'time' => $order->created_at?->copy()->setTimezone(self::TIMEZONE)->format('M j, g:i A'),
+                'customer' => $order->customer?->name,
+                'payment' => $this->paymentLabel($order),
+                'status' => $order->status->label(),
+                'totalCents' => $order->total_cents,
+                'items' => $order->items->map(fn ($item) => [
+                    'name' => $item->name,
+                    'quantity' => $item->quantity,
+                    'unitPriceCents' => $item->unit_price_cents,
+                ])->values(),
+            ])
+            ->values();
+
         $utang = $store->orders()
             ->with('customer:id,name')
             ->where('status', OrderStatus::Pending)
@@ -143,6 +165,7 @@ class DashboardController extends Controller
             ])->values(),
             'payments' => $payments,
             'recentOrders' => $recent,
+            'orders' => $orders,
             'topProducts' => $soldToday->take(4)->map(fn ($row) => [
                 'name' => $row->name,
                 'sold' => (int) $row->sold,

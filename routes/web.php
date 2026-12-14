@@ -18,6 +18,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
     Route::post('orders', [OrderController::class, 'store'])->name('orders.store');
     Route::post('products', [ProductController::class, 'store'])->name('products.store');
+    Route::post('orders/{order}/refund', [OrderController::class, 'refund'])->name('orders.refund');
+    Route::post('starter-packs', [ProductController::class, 'loadStarterPacks'])->name('starter-packs.load');
+    Route::patch('products/{product}', [ProductController::class, 'update'])->name('products.update');
+    Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
+    Route::post('products/{product}/stock', [ProductController::class, 'adjust'])->name('products.adjust');
     Route::post('products/{product}/restock', [ProductController::class, 'restock'])->name('products.restock');
     Route::post('utang/{customer}/settle', [UtangController::class, 'settle'])->name('utang.settle');
 });

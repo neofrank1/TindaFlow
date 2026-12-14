@@ -24,6 +24,17 @@ export type RecentOrder = {
     totalCents: number;
 };
 
+export type OrderRow = {
+    id: number;
+    number: string;
+    time: string | null;
+    customer: string | null;
+    payment: string;
+    status: string;
+    totalCents: number;
+    items: { name: string; quantity: number; unitPriceCents: number }[];
+};
+
 export type UtangCard = {
     id: number;
     name: string;
@@ -40,6 +51,7 @@ export type DashboardData = {
     hourly: { hour: number; cents: number }[];
     payments: { cash: number; ewallet: number; utang: number };
     recentOrders: RecentOrder[];
+    orders: OrderRow[];
     topProducts: { name: string; sold: number }[];
     inventory: InventoryItem[];
     utang: UtangCard[];

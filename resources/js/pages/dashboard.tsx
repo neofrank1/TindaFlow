@@ -11,6 +11,11 @@ import {
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { toast } from 'sonner';
+import {
+    InventoryTable,
+    StarterPackLoader,
+} from '@/components/dashboard/inventory-panel';
+import OrdersPanel from '@/components/dashboard/orders-panel';
 import PosDrawer from '@/components/dashboard/pos-drawer';
 import { hourLabel, isLow, peso } from '@/components/dashboard/types';
 import type {
@@ -21,10 +26,11 @@ import type {
 import StoreShell, { navBase, navOff, navOn } from '@/layouts/store-shell';
 import { cn } from '@/lib/utils';
 
-type View = 'dashboard' | 'inventory' | 'utang';
+type View = 'dashboard' | 'orders' | 'inventory' | 'utang';
 
 const titles: Record<View, string> = {
     dashboard: 'Dashboard',
+    orders: 'Orders',
     inventory: 'Paninda & Stock',
     utang: 'Suki Utang',
 };
@@ -165,9 +171,11 @@ function AddProduct() {
 export default function Dashboard({
     store,
     data,
+    starterPacks = [],
 }: {
     store: StoreInfo | null;
     data: DashboardData | null;
+    starterPacks?: string[];
 }) {
     const { auth } = usePage().props;
 
@@ -176,7 +184,9 @@ export default function Dashboard({
             'view',
         );
 
-        return requested === 'inventory' || requested === 'utang'
+        return requested === 'inventory' ||
+            requested === 'utang' ||
+            requested === 'orders'
             ? requested
             : 'dashboard';
     });
@@ -292,6 +302,20 @@ export default function Dashboard({
                             <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-400">
                                 +
                             </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => go('orders')}
+                            aria-current={
+                                view === 'orders' ? 'page' : undefined
+                            }
+                            className={cn(
+                                navBase,
+                                view === 'orders' ? navOn : navOff,
+                            )}
+                        >
+                            <ReceiptText className="size-4 text-sky-400" />{' '}
+                            Orders
                         </button>
                         <button
                             type="button"
@@ -618,6 +642,13 @@ export default function Dashboard({
                                         <h3 className="font-display text-sm font-bold text-white sm:text-base">
                                             Recent orders
                                         </h3>
+                                        <button
+                                            type="button"
+                                            onClick={() => go('orders')}
+                                            className="text-[11px] font-semibold text-sky-400 hover:underline"
+                                        >
+                                            View all
+                                        </button>
                                     </div>
                                     {data && data.recentOrders.length > 0 ? (
                                         <div className="custom-scrollbar overflow-x-auto">
@@ -767,6 +798,32 @@ export default function Dashboard({
                         </div>
                     )}
 
+                    {store && view === 'orders' && (
+                        <div className="animate-pop space-y-5 motion-reduce:animate-none">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h2 className="font-display text-xl font-extrabold text-white">
+                                        Orders
+                                    </h2>
+                                    <p className="text-xs text-slate-400">
+                                        Your latest 50 orders. Open one to see
+                                        the items or to refund it.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => go('dashboard')}
+                                    className="tactile-btn rounded-xl border border-slate-700 bg-navy-800 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-navy-750"
+                                >
+                                    ← Back to dashboard
+                                </button>
+                            </div>
+                            <Card className="p-5">
+                                <OrdersPanel orders={data?.orders ?? []} />
+                            </Card>
+                        </div>
+                    )}
+
                     {store && view === 'inventory' && (
                         <div className="animate-pop space-y-5 motion-reduce:animate-none">
                             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -789,71 +846,17 @@ export default function Dashboard({
                                 </button>
                             </div>
                             <AddProduct />
+                            {inventory.length === 0 && (
+                                <StarterPackLoader chosen={starterPacks} />
+                            )}
                             <Card className="p-5">
                                 {inventory.length === 0 ? (
                                     <Empty>
                                         No products yet. Add your first paninda
-                                        above.
+                                        above or start from a starter pack.
                                     </Empty>
                                 ) : (
-                                    <div className="custom-scrollbar overflow-x-auto">
-                                        <table className="w-full border-collapse text-left">
-                                            <thead>
-                                                <tr className="border-b border-slate-800 text-[11px] font-semibold text-slate-400">
-                                                    <th className="pr-3 pb-3">
-                                                        Product name
-                                                    </th>
-                                                    <th className="px-3 pb-3">
-                                                        Price
-                                                    </th>
-                                                    <th className="px-3 pb-3">
-                                                        Current stock
-                                                    </th>
-                                                    <th className="pb-3 pl-3 text-right">
-                                                        Quick action
-                                                    </th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-slate-800/70 text-xs">
-                                                {inventory.map((i) => (
-                                                    <tr
-                                                        key={i.id}
-                                                        className="hover:bg-navy-850/70"
-                                                    >
-                                                        <td className="py-3 pr-3 font-semibold text-white">
-                                                            {i.name}
-                                                        </td>
-                                                        <td className="px-3 py-3 font-mono text-slate-300 tabular-nums">
-                                                            {peso(i.priceCents)}
-                                                        </td>
-                                                        <td className="px-3 py-3">
-                                                            <span
-                                                                className={cn(
-                                                                    'rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums',
-                                                                    isLow(i)
-                                                                        ? 'bg-amber-100 text-navy-950'
-                                                                        : 'bg-slate-800 text-slate-200',
-                                                                )}
-                                                            >
-                                                                {i.stock} left
-                                                            </span>
-                                                        </td>
-                                                        <td className="py-3 pl-3 text-right">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    restock(i)
-                                                                }
-                                                                className="tactile-btn rounded-lg border border-sky-400/40 bg-sky-400/15 px-3 py-1 text-[11px] font-bold text-sky-400 hover:bg-sky-400/25"
-                                                            >
-                                                                +10 restock
-                                                            </button>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
+                                    <InventoryTable items={inventory} />
                                 )}
                             </Card>
                         </div>

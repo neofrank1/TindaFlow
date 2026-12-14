@@ -206,3 +206,164 @@ test('the profile page can update the store name and mobile number', function ()
     expect($user->refresh()->mobile)->toBe('+639178429104')
         ->and($store->refresh()->name)->toBe('Neo Sari-Sari');
 });
+
+test('a product can be renamed and repriced', function () {
+    [$user, $store] = ownerWithStore();
+    $product = stockedProduct($store);
+
+    $this->actingAs($user)->patch(route('products.update', $product), [
+        'name' => 'Coke Mismo',
+        'price' => '22.50',
+        'low_stock_threshold' => 8,
+    ])->assertSessionHasNoErrors();
+
+    $product->refresh();
+
+    expect($product->name)->toBe('Coke Mismo')
+        ->and($product->price_cents)->toBe(2250)
+        ->and($product->low_stock_threshold)->toBe(8);
+});
+
+test('a deleted product leaves the catalogue but keeps past orders', function () {
+    [$user, $store] = ownerWithStore();
+    $product = stockedProduct($store);
+
+    $this->actingAs($user)->post(route('orders.store'), [
+        'items' => [['product_id' => $product->id, 'quantity' => 1]],
+        'payment' => 'cash',
+    ]);
+
+    $this->actingAs($user)->delete(route('products.destroy', $product))->assertRedirect();
+
+    expect(Product::count())->toBe(0)
+        ->and(Order::sole()->items->first()->name)->toBe($product->name);
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page->has('data.inventory', 0));
+});
+
+test('an owner cannot edit or delete another store\'s product', function () {
+    [$user] = ownerWithStore();
+    [, $other] = ownerWithStore();
+    $product = stockedProduct($other);
+
+    $this->actingAs($user)->patch(route('products.update', $product), [
+        'name' => 'Hijacked',
+        'price' => '1',
+        'low_stock_threshold' => 1,
+    ])->assertForbidden();
+    $this->actingAs($user)->delete(route('products.destroy', $product))->assertForbidden();
+    $this->actingAs($user)->post(route('products.adjust', $product), ['type' => 'add', 'quantity' => 1])->assertForbidden();
+});
+
+test('stock can be added to, removed from or set', function () {
+    [$user, $store] = ownerWithStore();
+    $product = stockedProduct($store, ['stock' => 10]);
+
+    $this->actingAs($user)->post(route('products.adjust', $product), ['type' => 'add', 'quantity' => 15]);
+    expect($product->refresh()->stock)->toBe(25);
+
+    $this->actingAs($user)->post(route('products.adjust', $product), ['type' => 'remove', 'quantity' => 5]);
+    expect($product->refresh()->stock)->toBe(20);
+
+    $this->actingAs($user)->post(route('products.adjust', $product), ['type' => 'set', 'quantity' => 0]);
+    expect($product->refresh()->stock)->toBe(0);
+});
+
+test('stock cannot go below zero', function () {
+    [$user, $store] = ownerWithStore();
+    $product = stockedProduct($store, ['stock' => 3]);
+
+    $this->actingAs($user)->post(route('products.adjust', $product), ['type' => 'remove', 'quantity' => 4])
+        ->assertSessionHasErrors('quantity');
+
+    expect($product->refresh()->stock)->toBe(3);
+});
+
+test('starter packs load once and start with no stock', function () {
+    [$user, $store] = ownerWithStore();
+
+    $this->actingAs($user)->post(route('starter-packs.load'), ['packs' => ['beverages', 'eload']])
+        ->assertSessionHasNoErrors();
+
+    $count = Product::count();
+
+    expect($count)->toBeGreaterThan(0)
+        ->and(Product::where('store_id', $store->id)->where('stock', '>', 0)->count())->toBe(0)
+        ->and(Product::where('name', 'Load 50')->exists())->toBeTrue();
+
+    $this->actingAs($user)->post(route('starter-packs.load'), ['packs' => ['beverages', 'eload']]);
+
+    expect(Product::count())->toBe($count);
+});
+
+test('unknown starter packs are rejected', function () {
+    [$user] = ownerWithStore();
+
+    $this->actingAs($user)->post(route('starter-packs.load'), ['packs' => ['nope']])
+        ->assertSessionHasErrors('packs.0');
+});
+
+test('refunding a paid order puts the stock back and drops it from sales', function () {
+    [$user, $store] = ownerWithStore();
+    $product = stockedProduct($store);
+
+    $this->actingAs($user)->post(route('orders.store'), [
+        'items' => [['product_id' => $product->id, 'quantity' => 4]],
+        'payment' => 'gcash',
+    ]);
+
+    $order = Order::sole();
+
+    $this->actingAs($user)->post(route('orders.refund', $order))->assertSessionHasNoErrors();
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Refunded)
+        ->and($product->refresh()->stock)->toBe(10);
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->where('data.todaysSalesCents', 0)
+            ->where('data.orders.0.status', 'Refunded'));
+});
+
+test('voiding a pending utang order clears it from the suki\'s balance', function () {
+    [$user, $store] = ownerWithStore();
+    $product = stockedProduct($store);
+
+    $this->actingAs($user)->post(route('orders.store'), [
+        'items' => [['product_id' => $product->id, 'quantity' => 2]],
+        'payment' => 'utang',
+        'customer_name' => 'Kuya Ben',
+    ]);
+
+    $this->actingAs($user)->post(route('orders.refund', Order::sole()));
+
+    expect($product->refresh()->stock)->toBe(10);
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page->has('data.utang', 0));
+});
+
+test('an order cannot be refunded twice', function () {
+    [$user, $store] = ownerWithStore();
+    $product = stockedProduct($store);
+
+    $this->actingAs($user)->post(route('orders.store'), [
+        'items' => [['product_id' => $product->id, 'quantity' => 1]],
+        'payment' => 'cash',
+    ]);
+    $order = Order::sole();
+
+    $this->actingAs($user)->post(route('orders.refund', $order));
+    $this->actingAs($user)->post(route('orders.refund', $order))->assertSessionHasErrors('order');
+
+    expect($product->refresh()->stock)->toBe(10);
+});
+
+test('an owner cannot refund another store\'s order', function () {
+    [$user] = ownerWithStore();
+    [, $other] = ownerWithStore();
+    $order = Order::factory()->create(['store_id' => $other->id]);
+
+    $this->actingAs($user)->post(route('orders.refund', $order))->assertForbidden();
+});

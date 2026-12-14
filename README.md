@@ -9,7 +9,7 @@ A point-of-sale and store-management web app for Filipino _tindahan_ owners, fro
 - **Landing page** in a dark navy theme with scroll reveals, a rotating headline, a clickable mini register in the hero and a full interactive POS demo (search, categories, stock, suki discount, Cash, GCash or Utang checkout and a receipt). It also has a features section with detail popups, a "kita" profit calculator and Starter and Pro pricing with a monthly/annual switch. The demo uses sample data only.
 - **Registration wizard** in four steps (owner info, store profile, starter paninda, plan and launch) with a live store preview. It creates the owner, their store, a store code and a 14-day Pro trial if chosen. Mobile numbers are saved but not yet verified by SMS, and billing is not connected.
 - **Authentication** with login, registration and password reset, powered by Laravel Fortify. Account settings cover profile, security and appearance (light, dark or system).
-- **Dashboard** with sales cards, an hourly chart, payment mix, recent orders, top products and low stock. It shows real figures for the signed-in store (Asia/Manila time) and empty states for a new store. You can add products, restock, ring up Cash, GCash, Maya or Utang sales and mark a suki's utang as paid. Low stock means 5 or fewer left.
+- **Dashboard** with sales cards, an hourly chart, payment mix, recent orders, top products and low stock. It shows real figures for the signed-in store (Asia/Manila time) and empty states for a new store. You can add products, restock, ring up Cash, GCash, Maya or Utang sales and mark a suki's utang as paid. You can edit, delete and adjust stock on products (add, remove, set), load starter packs (items start at 0 stock with typical prices to edit), and open an Orders page to see items and refund or void an order, which puts the items back in stock. Low stock means 5 or fewer left by default.
 - **Superadmin area** with its own login at `/superadmin/login`. Only users with the `is_superadmin` flag can sign in there or open `/superadmin`; everyone else gets a generic "credentials incorrect" error or a 403. Its page also shows sample data for now.
 - **Theme:** a "Life Aquatic" colour palette (pale sky, deep navy, sea blue, with red and yellow highlights) for the app, while the landing page uses its own navy theme. It is defined as design tokens in `resources/css/app.css`, with a matching dark mode.
 
@@ -105,7 +105,7 @@ The `tests` workflow in `.github/workflows` runs `composer setup` and then `comp
 Not built yet:
 
 - [x] Database tables and models for categories, products, customers, orders, order items and payments
-- [ ] Product and stock management pages
+- [x] Product and stock management (edit, delete, adjust stock, starter packs)
 - [x] Orders, checkout and payment records (cash, GCash, Maya) from the dashboard register
 - [x] Customers and an utang (credit) tracker
 - [x] Real data on the dashboard

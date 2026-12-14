@@ -114,4 +114,32 @@ class OrderController extends Controller
             'paid_at' => now(),
         ]);
     }
+
+    /**
+     * Refund a paid order or void a pending (utang) one. The items go back on the shelf.
+     */
+    public function refund(Request $request, Order $order): RedirectResponse
+    {
+        $store = $request->user()?->store;
+
+        abort_if($store === null || $order->store_id !== $store->id, 403);
+
+        DB::transaction(function () use ($order): void {
+            $locked = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
+
+            if ($locked->status === OrderStatus::Refunded) {
+                throw ValidationException::withMessages(['order' => __('This order was already refunded.')]);
+            }
+
+            foreach ($locked->items as $item) {
+                if ($item->product_id !== null) {
+                    Product::withTrashed()->whereKey($item->product_id)->increment('stock', $item->quantity);
+                }
+            }
+
+            $locked->update(['status' => OrderStatus::Refunded]);
+        });
+
+        return back();
+    }
 }
