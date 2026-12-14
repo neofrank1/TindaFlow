@@ -35,6 +35,7 @@ class DashboardController extends Controller
                 'location' => $store->location,
                 'businessType' => $store->business_type->label(),
                 'plan' => $store->plan->label(),
+                'utangEnabled' => $store->utang_enabled,
                 'trialEndsAt' => $store->trial_ends_at?->toFormattedDateString(),
             ],
             'data' => $this->data($store),
@@ -47,8 +48,12 @@ class DashboardController extends Controller
      */
     private function data(Store $store): array
     {
-        $startOfToday = Carbon::now(self::TIMEZONE)->startOfDay();
-        $startOfYesterday = $startOfToday->copy()->subDay();
+        // The database stores times in the app timezone, so convert the Manila
+        // day boundaries before they are used in queries.
+        $dbTimezone = (string) config('app.timezone');
+        $manilaMidnight = Carbon::now(self::TIMEZONE)->startOfDay();
+        $startOfToday = $manilaMidnight->copy()->setTimezone($dbTimezone);
+        $startOfYesterday = $manilaMidnight->copy()->subDay()->setTimezone($dbTimezone);
 
         $today = $store->orders()
             ->with('payments:id,order_id,method')
@@ -62,18 +67,24 @@ class DashboardController extends Controller
             ->where('created_at', '<', $startOfToday)
             ->get(['id', 'total_cents']);
 
+        $hours = $today
+            ->map(fn (Order $order) => $this->hourOf($order))
+            ->all();
+
+        // Show 8 AM to 8 PM at least, and stretch for early or late sales.
+        $firstHour = min([self::FIRST_HOUR, ...$hours]);
+        $lastHour = max([self::LAST_HOUR, ...$hours]);
+
         $hourly = [];
 
-        for ($hour = self::FIRST_HOUR; $hour <= self::LAST_HOUR; $hour++) {
+        for ($hour = $firstHour; $hour <= $lastHour; $hour++) {
             $hourly[$hour] = 0;
         }
 
         $payments = ['cash' => 0, 'ewallet' => 0, 'utang' => 0];
 
         foreach ($today as $order) {
-            $hour = $order->created_at?->copy()->setTimezone(self::TIMEZONE)->hour ?? self::FIRST_HOUR;
-            $hour = min(self::LAST_HOUR, max(self::FIRST_HOUR, $hour));
-            $hourly[$hour] += $order->total_cents;
+            $hourly[$this->hourOf($order)] += $order->total_cents;
 
             $payments[$this->paymentGroup($order)]++;
         }
@@ -173,6 +184,14 @@ class DashboardController extends Controller
             'inventory' => $inventory,
             'utang' => $utang,
         ];
+    }
+
+    /**
+     * The hour of day (Manila time) an order was rung up.
+     */
+    private function hourOf(Order $order): int
+    {
+        return $order->created_at?->copy()->setTimezone(self::TIMEZONE)->hour ?? self::FIRST_HOUR;
     }
 
     /**

@@ -325,18 +325,27 @@ export function InventoryTable({ items }: { items: InventoryItem[] }) {
     const [editing, setEditing] = useState<InventoryItem | null>(null);
     const [stocking, setStocking] = useState<InventoryItem | null>(null);
 
-    const restock = (item: InventoryItem) =>
+    const [restocking, setRestocking] = useState<number | null>(null);
+
+    const restock = (item: InventoryItem) => {
+        if (restocking !== null) {
+            return;
+        }
+
         router.post(
             `/products/${item.id}/restock`,
             {},
             {
                 preserveScroll: true,
+                onStart: () => setRestocking(item.id),
+                onFinish: () => setRestocking(null),
                 onSuccess: () =>
                     toast.success(
                         `Restocked +10 ${item.name} (${item.stock + 10} in stock)`,
                     ),
             },
         );
+    };
 
     const btn = 'tactile-btn rounded-lg border px-3 py-1 text-[11px] font-bold';
 
@@ -378,7 +387,9 @@ export function InventoryTable({ items }: { items: InventoryItem[] }) {
                                         <button
                                             type="button"
                                             onClick={() => restock(i)}
+                                            disabled={restocking !== null}
                                             className={cn(
+                                                'disabled:opacity-50',
                                                 btn,
                                                 'border-sky-400/40 bg-sky-400/15 text-sky-400 hover:bg-sky-400/25',
                                             )}

@@ -12,11 +12,12 @@ import { cn } from '@/lib/utils';
 type Props = {
     open: boolean;
     items: InventoryItem[];
+    utangEnabled: boolean;
     onClose: () => void;
     onAddProducts: () => void;
 };
 
-const methods: { value: PaymentChoice; label: string }[] = [
+const allMethods: { value: PaymentChoice; label: string }[] = [
     { value: 'cash', label: 'Cash' },
     { value: 'gcash', label: 'GCash' },
     { value: 'maya', label: 'Maya' },
@@ -27,7 +28,8 @@ const methods: { value: PaymentChoice; label: string }[] = [
 export default function PosDrawer({
     open,
     items,
-    onClose,
+    utangEnabled,
+    onClose: closeDrawer,
     onAddProducts,
 }: Props) {
     const [basket, setBasket] = useState<Record<number, number>>({});
@@ -36,22 +38,30 @@ export default function PosDrawer({
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
 
+    const onClose = () => {
+        setErrors({});
+        closeDrawer();
+    };
+
     useEffect(() => {
         if (!open) {
             return;
         }
 
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeDrawer();
 
         window.addEventListener('keydown', onKey);
 
         return () => window.removeEventListener('keydown', onKey);
-    }, [open, onClose]);
+    }, [open, closeDrawer]);
 
     if (!open) {
         return null;
     }
 
+    const methods = utangEnabled
+        ? allMethods
+        : allMethods.filter((m) => m.value !== 'utang');
     const lines = Object.entries(basket).flatMap(([id, qty]) => {
         const item = items.find((i) => i.id === Number(id));
 
@@ -82,7 +92,7 @@ export default function PosDrawer({
                 onFinish: () => setBusy(false),
                 onSuccess: () => {
                     toast.success(
-                        `Sale recorded (${peso(total)} via ${payment === 'utang' ? 'utang' : payment}).`,
+                        `Sale recorded (${peso(total)} via ${payment}).`,
                     );
                     setBasket({});
                     setCustomer('');
@@ -219,7 +229,12 @@ export default function PosDrawer({
 
                 <div className="space-y-3 border-t border-slate-800 pt-4">
                     <div
-                        className="grid grid-cols-4 gap-2"
+                        className={cn(
+                            'grid gap-2',
+                            methods.length === 4
+                                ? 'grid-cols-4'
+                                : 'grid-cols-3',
+                        )}
                         role="radiogroup"
                         aria-label="Payment method"
                     >

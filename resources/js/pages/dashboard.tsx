@@ -224,12 +224,20 @@ export default function Dashboard({
     const peak = maxHour > 0 ? hourly.find((h) => h.cents === maxHour) : null;
     const hasHourly = maxHour > 0;
 
+    const [restocking, setRestocking] = useState<number | null>(null);
+
     const restock = (item: InventoryItem) => {
+        if (restocking !== null) {
+            return;
+        }
+
         router.post(
             `/products/${item.id}/restock`,
             {},
             {
                 preserveScroll: true,
+                onStart: () => setRestocking(item.id),
+                onFinish: () => setRestocking(null),
                 onSuccess: () =>
                     toast.success(
                         `Restocked +10 ${item.name} (${item.stock + 10} in stock)`,
@@ -784,6 +792,9 @@ export default function Dashboard({
                                                         onClick={() =>
                                                             restock(i)
                                                         }
+                                                        disabled={
+                                                            restocking !== null
+                                                        }
                                                         title="Click to restock +10"
                                                         className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-navy-950 tabular-nums transition-colors hover:bg-amber-300"
                                                     >
@@ -946,6 +957,7 @@ export default function Dashboard({
             <PosDrawer
                 open={drawer}
                 items={inventory}
+                utangEnabled={store?.utangEnabled ?? true}
                 onClose={() => setDrawer(false)}
                 onAddProducts={() => {
                     setDrawer(false);

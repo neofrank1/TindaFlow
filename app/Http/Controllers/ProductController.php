@@ -7,6 +7,7 @@ use App\Models\Store;
 use App\Support\StarterPacks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -104,17 +105,22 @@ class ProductController extends Controller
 
         $quantity = (int) $data['quantity'];
 
-        if ($data['type'] === 'remove' && $quantity > $product->stock) {
-            throw ValidationException::withMessages([
-                'quantity' => __('You only have :stock in stock.', ['stock' => $product->stock]),
-            ]);
-        }
+        // Lock the row so a sale ringing up at the same time is not overwritten.
+        DB::transaction(function () use ($product, $data, $quantity): void {
+            $current = Product::query()->lockForUpdate()->findOrFail($product->id);
 
-        $product->update(['stock' => match ($data['type']) {
-            'add' => $product->stock + $quantity,
-            'remove' => $product->stock - $quantity,
-            default => $quantity,
-        }]);
+            if ($data['type'] === 'remove' && $quantity > $current->stock) {
+                throw ValidationException::withMessages([
+                    'quantity' => __('You only have :stock in stock.', ['stock' => $current->stock]),
+                ]);
+            }
+
+            $current->update(['stock' => match ($data['type']) {
+                'add' => $current->stock + $quantity,
+                'remove' => $current->stock - $quantity,
+                default => $quantity,
+            }]);
+        });
 
         return back();
     }

@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Store;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 
 function ownerWithStore(): array
 {
@@ -366,4 +367,70 @@ test('an owner cannot refund another store\'s order', function () {
     $order = Order::factory()->create(['store_id' => $other->id]);
 
     $this->actingAs($user)->post(route('orders.refund', $order))->assertForbidden();
+});
+
+test('sales between midnight and 8 AM Manila time count as today', function () {
+    [$user, $store] = ownerWithStore();
+
+    $this->travelTo(Carbon::parse('2026-12-14 10:00', 'Asia/Manila'));
+
+    foreach ([
+        ['2026-12-14 06:00', 1000],   // early today
+        ['2026-12-13 23:00', 2000],   // late yesterday
+    ] as [$when, $cents]) {
+        Order::factory()->create([
+            'store_id' => $store->id,
+            'status' => OrderStatus::Paid,
+            'subtotal_cents' => $cents,
+            'vat_cents' => 0,
+            'total_cents' => $cents,
+            'created_at' => Carbon::parse($when, 'Asia/Manila')->utc(),
+        ]);
+    }
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->where('data.todaysSalesCents', 1000)
+            ->where('data.ordersCount', 1)
+            ->where('data.yesterdaySalesCents', 2000)
+            ->where('data.hourly.0.hour', 6));
+});
+
+test('the hourly chart stretches for early and late sales', function () {
+    [$user, $store] = ownerWithStore();
+
+    $this->travelTo(Carbon::parse('2026-12-14 23:30', 'Asia/Manila'));
+
+    Order::factory()->create([
+        'store_id' => $store->id,
+        'status' => OrderStatus::Paid,
+        'subtotal_cents' => 500,
+        'vat_cents' => 0,
+        'total_cents' => 500,
+        'created_at' => Carbon::parse('2026-12-14 22:15', 'Asia/Manila')->utc(),
+    ]);
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->where('data.hourly.0.hour', 8)
+            ->where('data.hourly.14.hour', 22)
+            ->where('data.hourly.14.cents', 500));
+});
+
+test('utang sales are refused when the store has turned utang off', function () {
+    [$user, $store] = ownerWithStore();
+    $store->update(['utang_enabled' => false]);
+    $product = stockedProduct($store);
+
+    $this->actingAs($user)->post(route('orders.store'), [
+        'items' => [['product_id' => $product->id, 'quantity' => 1]],
+        'payment' => 'utang',
+        'customer_name' => 'Ate Rose',
+    ])->assertSessionHasErrors('payment');
+
+    expect(Order::count())->toBe(0)
+        ->and($product->refresh()->stock)->toBe(10);
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page->where('store.utangEnabled', false));
 });

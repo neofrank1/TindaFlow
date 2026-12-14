@@ -32,6 +32,10 @@ class OrderController extends Controller
             'customer_name' => ['required_if:payment,utang', 'nullable', 'string', 'max:255'],
         ]);
 
+        if ($data['payment'] === 'utang' && ! $store->utang_enabled) {
+            throw ValidationException::withMessages(['payment' => __('Utang is turned off for this store.')]);
+        }
+
         $wanted = [];
 
         foreach ($data['items'] as $line) {

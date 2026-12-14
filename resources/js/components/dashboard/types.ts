@@ -4,6 +4,7 @@ export type StoreInfo = {
     location: string | null;
     businessType: string;
     plan: string;
+    utangEnabled: boolean;
     trialEndsAt: string | null;
 };
 
