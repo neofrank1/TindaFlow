@@ -2,7 +2,9 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { LogOut, Menu, Settings, Store, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Spinner } from '@/components/ui/spinner';
 import { useInitials } from '@/hooks/use-initials';
+import { usePageLoader } from '@/hooks/use-page-loader';
 import { cn } from '@/lib/utils';
 import { home, logout } from '@/routes';
 import { edit } from '@/routes/profile';
@@ -30,6 +32,7 @@ export default function StoreShell({ title, nav, badge, children }: Props) {
     const { auth } = usePage().props;
     const getInitials = useInitials();
     const [open, setOpen] = useState(false);
+    const loading = usePageLoader();
 
     useEffect(() => {
         const el = document.documentElement;
@@ -157,7 +160,18 @@ export default function StoreShell({ title, nav, badge, children }: Props) {
                         </span>
                     )}
                 </header>
-                {children}
+                {loading && (
+                    <div className="flex flex-1 flex-col items-center justify-center py-24">
+                        <Spinner className="size-9 text-sky-400" />
+                        <p className="mt-3 text-xs font-medium text-slate-400">
+                            {loading}
+                        </p>
+                    </div>
+                )}
+                {/* Hidden rather than unmounted, so page state is kept. */}
+                <div className={loading ? 'hidden' : 'contents'}>
+                    {children}
+                </div>
             </div>
         </div>
     );

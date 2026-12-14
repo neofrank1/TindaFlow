@@ -23,6 +23,7 @@ import type {
     InventoryItem,
     StoreInfo,
 } from '@/components/dashboard/types';
+import { showViewLoader } from '@/hooks/use-page-loader';
 import StoreShell, { navBase, navOff, navOn } from '@/layouts/store-shell';
 import { cn } from '@/lib/utils';
 
@@ -198,6 +199,10 @@ export default function Dashboard({
     );
 
     const go = (v: View) => {
+        if (v !== view) {
+            showViewLoader(titles[v]);
+        }
+
         setView(v);
     };
 
@@ -810,7 +815,7 @@ export default function Dashboard({
                     )}
 
                     {store && view === 'orders' && (
-                        <div className="animate-pop space-y-5 motion-reduce:animate-none">
+                        <div className="space-y-5">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div>
                                     <h2 className="font-display text-xl font-extrabold text-white">
@@ -836,7 +841,7 @@ export default function Dashboard({
                     )}
 
                     {store && view === 'inventory' && (
-                        <div className="animate-pop space-y-5 motion-reduce:animate-none">
+                        <div className="space-y-5">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div>
                                     <h2 className="font-display text-xl font-extrabold text-white">
@@ -874,7 +879,7 @@ export default function Dashboard({
                     )}
 
                     {store && view === 'utang' && (
-                        <div className="animate-pop space-y-5 motion-reduce:animate-none">
+                        <div className="space-y-5">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div>
                                     <h2 className="font-display text-xl font-extrabold text-white">
