@@ -1,13 +1,5 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import {
-    BookMarked,
-    Boxes,
-    ReceiptText,
-    Copy,
-    LayoutGrid,
-    Plus,
-    ShieldCheck,
-} from 'lucide-react';
+import { Head, router, useForm } from '@inertiajs/react';
+import { Copy, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -17,6 +9,8 @@ import {
 } from '@/components/dashboard/inventory-panel';
 import OrdersPanel from '@/components/dashboard/orders-panel';
 import PosDrawer from '@/components/dashboard/pos-drawer';
+import StoreNav from '@/components/dashboard/store-nav';
+import type { View } from '@/components/dashboard/store-nav';
 import { hourLabel, isLow, peso } from '@/components/dashboard/types';
 import type {
     DashboardData,
@@ -24,10 +18,8 @@ import type {
     StoreInfo,
 } from '@/components/dashboard/types';
 import { showViewLoader } from '@/hooks/use-page-loader';
-import StoreShell, { navBase, navOff, navOn } from '@/layouts/store-shell';
+import StoreShell from '@/layouts/store-shell';
 import { cn } from '@/lib/utils';
-
-type View = 'dashboard' | 'orders' | 'inventory' | 'utang';
 
 const titles: Record<View, string> = {
     dashboard: 'Dashboard',
@@ -178,8 +170,6 @@ export default function Dashboard({
     data: DashboardData | null;
     starterPacks?: string[];
 }) {
-    const { auth } = usePage().props;
-
     const [view, setView] = useState<View>(() => {
         const requested = new URLSearchParams(window.location.search).get(
             'view',
@@ -210,7 +200,6 @@ export default function Dashboard({
     const suki = data?.utang ?? [];
     const hourly = data?.hourly ?? [];
     const lowItems = inventory.filter(isLow);
-    const totalUtang = suki.reduce((n, u) => n + u.balanceCents, 0);
     const todaysSales = data?.todaysSalesCents ?? 0;
     const ordersCount = data?.ordersCount ?? 0;
     const average = ordersCount > 0 ? Math.round(todaysSales / ordersCount) : 0;
@@ -288,96 +277,11 @@ export default function Dashboard({
             <StoreShell
                 title={titles[view]}
                 nav={
-                    <>
-                        <button
-                            type="button"
-                            onClick={() => go('dashboard')}
-                            aria-current={
-                                view === 'dashboard' ? 'page' : undefined
-                            }
-                            className={cn(
-                                navBase,
-                                view === 'dashboard' ? navOn : navOff,
-                            )}
-                        >
-                            <LayoutGrid className="size-4 text-sky-400" />{' '}
-                            Dashboard
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setDrawer(true)}
-                            className={cn(navBase, 'justify-between', navOff)}
-                        >
-                            <span className="flex items-center gap-3">
-                                <ReceiptText className="size-4 text-emerald-400" />{' '}
-                                Quick POS counter
-                            </span>
-                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-400">
-                                +
-                            </span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => go('orders')}
-                            aria-current={
-                                view === 'orders' ? 'page' : undefined
-                            }
-                            className={cn(
-                                navBase,
-                                view === 'orders' ? navOn : navOff,
-                            )}
-                        >
-                            <ReceiptText className="size-4 text-sky-400" />{' '}
-                            Orders
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => go('inventory')}
-                            aria-current={
-                                view === 'inventory' ? 'page' : undefined
-                            }
-                            className={cn(
-                                navBase,
-                                'justify-between',
-                                view === 'inventory' ? navOn : navOff,
-                            )}
-                        >
-                            <span className="flex items-center gap-3">
-                                <Boxes className="size-4 text-amber-300" />{' '}
-                                Paninda & stock
-                            </span>
-                            <span className="rounded-full bg-amber-300 px-1.5 py-0.5 text-[10px] font-extrabold text-navy-950 tabular-nums">
-                                {lowItems.length}
-                            </span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => go('utang')}
-                            aria-current={view === 'utang' ? 'page' : undefined}
-                            className={cn(
-                                navBase,
-                                'justify-between',
-                                view === 'utang' ? navOn : navOff,
-                            )}
-                        >
-                            <span className="flex items-center gap-3">
-                                <BookMarked className="size-4 text-sky-400" />{' '}
-                                Suki utang
-                            </span>
-                            <span className="font-mono text-[10px] text-slate-400 tabular-nums">
-                                {peso(totalUtang)}
-                            </span>
-                        </button>
-                        {auth.user?.is_superadmin && (
-                            <Link
-                                href="/superadmin"
-                                className={cn(navBase, navOff)}
-                            >
-                                <ShieldCheck className="size-4 text-rose-400" />{' '}
-                                Superadmin
-                            </Link>
-                        )}
-                    </>
+                    <StoreNav
+                        active={view}
+                        onView={go}
+                        onPos={() => setDrawer(true)}
+                    />
                 }
             >
                 <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-7">

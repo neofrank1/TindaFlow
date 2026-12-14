@@ -1,16 +1,9 @@
-import { Link, usePage } from '@inertiajs/react';
-import {
-    BookMarked,
-    Boxes,
-    LayoutGrid,
-    ReceiptText,
-    ShieldCheck,
-} from 'lucide-react';
+import { Link } from '@inertiajs/react';
 import type { PropsWithChildren } from 'react';
+import StoreNav from '@/components/dashboard/store-nav';
 import { useCurrentUrl } from '@/hooks/use-current-url';
-import StoreShell, { navBase, navOff } from '@/layouts/store-shell';
+import StoreShell from '@/layouts/store-shell';
 import { cn, toUrl } from '@/lib/utils';
-import { dashboard } from '@/routes';
 import { edit } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
 import type { BreadcrumbItem, NavItem } from '@/types';
@@ -21,66 +14,13 @@ const tabs: NavItem[] = [
     { title: 'Security', href: editSecurity(), icon: null },
 ];
 
-// The dashboard opens the matching view from these query strings.
-const links = [
-    {
-        label: 'Dashboard',
-        href: dashboard().url,
-        icon: LayoutGrid,
-        tone: 'text-sky-400',
-    },
-    {
-        label: 'Quick POS counter',
-        href: `${dashboard().url}?pos=1`,
-        icon: ReceiptText,
-        tone: 'text-emerald-400',
-    },
-    {
-        label: 'Paninda & stock',
-        href: `${dashboard().url}?view=inventory`,
-        icon: Boxes,
-        tone: 'text-amber-300',
-    },
-    {
-        label: 'Suki utang',
-        href: `${dashboard().url}?view=utang`,
-        icon: BookMarked,
-        tone: 'text-sky-400',
-    },
-];
-
 export default function SettingsLayout({
     children,
 }: PropsWithChildren<{ breadcrumbs?: BreadcrumbItem[] }>) {
-    const { auth } = usePage().props;
     const { isCurrentOrParentUrl } = useCurrentUrl();
 
     return (
-        <StoreShell
-            title="Settings"
-            nav={
-                <>
-                    {links.map(({ label, href, icon: Icon, tone }) => (
-                        <Link
-                            key={label}
-                            href={href}
-                            className={cn(navBase, navOff)}
-                        >
-                            <Icon className={cn('size-4', tone)} /> {label}
-                        </Link>
-                    ))}
-                    {auth.user?.is_superadmin && (
-                        <Link
-                            href="/superadmin"
-                            className={cn(navBase, navOff)}
-                        >
-                            <ShieldCheck className="size-4 text-rose-400" />{' '}
-                            Superadmin
-                        </Link>
-                    )}
-                </>
-            }
-        >
+        <StoreShell title="Settings" nav={<StoreNav />}>
             <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 px-4 py-6 sm:px-7">
                 <div>
                     <h2 className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">

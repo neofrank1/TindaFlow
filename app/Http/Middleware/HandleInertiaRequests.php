@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\OrderStatus;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -41,7 +42,30 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'navCounts' => fn () => $this->navCounts($request),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+        ];
+    }
+
+    /**
+     * The numbers shown beside the sidebar menu on every store page.
+     *
+     * @return array{lowStock: int, utangCents: int}
+     */
+    private function navCounts(Request $request): array
+    {
+        $store = $request->user()?->store;
+
+        if ($store === null) {
+            return ['lowStock' => 0, 'utangCents' => 0];
+        }
+
+        return [
+            'lowStock' => $store->products()->lowStock()->count(),
+            'utangCents' => (int) $store->orders()
+                ->where('status', OrderStatus::Pending)
+                ->whereNotNull('customer_id')
+                ->sum('total_cents'),
         ];
     }
 }
