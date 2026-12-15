@@ -30,6 +30,7 @@ class OrderController extends Controller
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
             'payment' => ['required', Rule::in(['cash', 'gcash', 'maya', 'utang'])],
             'customer_name' => ['required_if:payment,utang', 'nullable', 'string', 'max:255'],
+            'expected_total_cents' => ['nullable', 'integer', 'min:0'],
         ]);
 
         if ($data['payment'] === 'utang' && ! $store->utang_enabled) {
@@ -69,13 +70,22 @@ class OrderController extends Controller
                 $subtotal += $product->price_cents * $quantity;
             }
 
+            if (isset($data['expected_total_cents']) && (int) $data['expected_total_cents'] !== $subtotal) {
+                throw ValidationException::withMessages([
+                    'items' => __('Prices changed. The total is now :total. Please check the basket and try again.', [
+                        'total' => '₱'.number_format($subtotal / 100, $subtotal % 100 === 0 ? 0 : 2),
+                    ]),
+                ]);
+            }
+
             $onCredit = $data['payment'] === 'utang';
             $customerId = null;
 
             if ($onCredit) {
-                $customerId = $store->customers()
-                    ->firstOrCreate(['name' => trim((string) $data['customer_name'])])
-                    ->id;
+                $name = trim((string) $data['customer_name']);
+
+                $customerId = ($store->customers()->whereRaw('lower(name) = ?', [mb_strtolower($name)])->first()
+                    ?? $store->customers()->create(['name' => $name]))->id;
             }
 
             $order = $store->orders()->create([
@@ -126,7 +136,8 @@ class OrderController extends Controller
     {
         $store = $request->user()?->store;
 
-        abort_if($store === null || $order->store_id !== $store->id, 403);
+        abort_if($store === null, 403);
+        abort_if($order->store_id !== $store->id, 404);
 
         DB::transaction(function () use ($order): void {
             $locked = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);

@@ -24,7 +24,7 @@ class ProductController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'price' => ['required', 'numeric', 'min:0', 'max:1000000'],
+            'price' => ['required', 'numeric', 'min:0.01', 'max:1000000'],
             'stock' => ['required', 'integer', 'min:0', 'max:1000000'],
             'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:1000000'],
         ]);
@@ -46,7 +46,8 @@ class ProductController extends Controller
     {
         $store = $request->user()?->store;
 
-        abort_if($store === null || $product->store_id !== $store->id, 403);
+        abort_if($store === null, 403);
+        abort_if($product->store_id !== $store->id, 404);
 
         $data = $request->validate([
             'quantity' => ['nullable', 'integer', 'min:1', 'max:100000'],
@@ -66,7 +67,7 @@ class ProductController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'price' => ['required', 'numeric', 'min:0', 'max:1000000'],
+            'price' => ['required', 'numeric', 'min:0.01', 'max:1000000'],
             'low_stock_threshold' => ['required', 'integer', 'min:0', 'max:1000000'],
         ]);
 
@@ -148,6 +149,7 @@ class ProductController extends Controller
     {
         $store = $request->user()?->store;
 
-        abort_if(! $store instanceof Store || $product->store_id !== $store->id, 403);
+        abort_if(! $store instanceof Store, 403);
+        abort_if($product->store_id !== $store->id, 404);
     }
 }
