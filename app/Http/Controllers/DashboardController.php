@@ -20,6 +20,10 @@ class DashboardController extends Controller
 
     private const LAST_HOUR = 20;
 
+    private const PRODUCT_LIMIT = 100;
+
+    private const ORDERS_PER_PAGE = 25;
+
     public function __invoke(Request $request): Response
     {
         $store = $request->user()?->store;
@@ -36,9 +40,11 @@ class DashboardController extends Controller
                 'businessType' => $store->business_type->label(),
                 'plan' => $store->plan->label(),
                 'utangEnabled' => $store->utang_enabled,
+                'lowStockAlerts' => $store->low_stock_alerts,
+                'gcashNumber' => $store->gcash_number,
                 'trialEndsAt' => $store->trial_ends_at?->toFormattedDateString(),
             ],
-            'data' => $this->data($store),
+            'data' => $this->data($store, $request),
             'starterPacks' => $store->starter_packs,
         ]);
     }
@@ -46,8 +52,9 @@ class DashboardController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function data(Store $store): array
+    private function data(Store $store, Request $request): array
     {
+        $search = trim((string) $request->query('q', ''));
         // The database stores times in the app timezone, so convert the Manila
         // day boundaries before they are used in queries.
         $dbTimezone = (string) config('app.timezone');
@@ -101,18 +108,27 @@ class DashboardController extends Controller
 
         $soldByProduct = $soldToday->pluck('sold', 'product_id');
 
-        $inventory = $store->products()
+        $inventoryQuery = $store->products()
+            ->when($search !== '', fn ($query) => $query->where('name', 'like', '%'.addcslashes($search, '%_\\').'%'));
+
+        $toRow = fn ($product) => [
+            'id' => $product->id,
+            'name' => $product->name,
+            'priceCents' => $product->price_cents,
+            'stock' => $product->stock,
+            'lowThreshold' => $product->low_stock_threshold,
+            'soldToday' => (int) ($soldByProduct[$product->id] ?? 0),
+        ];
+
+        $inventory = (clone $inventoryQuery)
             ->orderBy('name')
+            ->limit(self::PRODUCT_LIMIT)
             ->get()
-            ->map(fn ($product) => [
-                'id' => $product->id,
-                'name' => $product->name,
-                'priceCents' => $product->price_cents,
-                'stock' => $product->stock,
-                'lowThreshold' => $product->low_stock_threshold,
-                'soldToday' => (int) ($soldByProduct[$product->id] ?? 0),
-            ])
+            ->map($toRow)
             ->values();
+
+        $lowStockQuery = $store->products()->whereColumn('stock', '<=', 'low_stock_threshold');
+        $lowStock = (clone $lowStockQuery)->orderBy('stock')->orderBy('name')->limit(3)->get()->map($toRow)->values();
 
         $recent = $store->orders()
             ->with('payments:id,order_id,method')
@@ -128,11 +144,13 @@ class DashboardController extends Controller
             ])
             ->values();
 
-        $orders = $store->orders()
+        $ordersPage = $store->orders()
             ->with(['items', 'payments:id,order_id,method', 'customer:id,name'])
             ->latest()
-            ->limit(50)
-            ->get()
+            ->orderByDesc('id')
+            ->paginate(self::ORDERS_PER_PAGE, ['*'], 'orders_page');
+
+        $orders = $ordersPage->getCollection()
             ->map(fn (Order $order) => [
                 'id' => $order->id,
                 'number' => '#'.$order->id,
@@ -168,6 +186,7 @@ class DashboardController extends Controller
         return [
             'todaysSalesCents' => (int) $today->sum('total_cents'),
             'yesterdaySalesCents' => (int) $yesterday->sum('total_cents'),
+            'utangTodayCents' => (int) $today->filter(fn (Order $order) => $order->status === OrderStatus::Pending)->sum('total_cents'),
             'ordersCount' => $today->count(),
             'yesterdayOrdersCount' => $yesterday->count(),
             'hourly' => collect($hourly)->map(fn ($cents, $hour) => [
@@ -177,11 +196,17 @@ class DashboardController extends Controller
             'payments' => $payments,
             'recentOrders' => $recent,
             'orders' => $orders,
+            'ordersPage' => $ordersPage->currentPage(),
+            'ordersLastPage' => $ordersPage->lastPage(),
             'topProducts' => $soldToday->take(4)->map(fn ($row) => [
                 'name' => $row->name,
                 'sold' => (int) $row->sold,
             ])->values(),
             'inventory' => $inventory,
+            'inventoryMatches' => (clone $inventoryQuery)->count(),
+            'productCount' => $store->products()->count(),
+            'lowStockCount' => (clone $lowStockQuery)->count(),
+            'lowStock' => $lowStock,
             'utang' => $utang,
         ];
     }
@@ -199,7 +224,8 @@ class DashboardController extends Controller
      */
     private function paymentGroup(Order $order): string
     {
-        if ($order->status === OrderStatus::Pending) {
+        // An order with a suki attached was sold on credit, even once it is settled.
+        if ($order->status === OrderStatus::Pending || $order->customer_id !== null) {
             return 'utang';
         }
 
@@ -210,8 +236,8 @@ class DashboardController extends Controller
 
     private function paymentLabel(Order $order): string
     {
-        if ($order->status === OrderStatus::Pending) {
-            return 'Utang';
+        if ($order->customer_id !== null) {
+            return $order->status === OrderStatus::Paid ? 'Utang (paid)' : 'Utang';
         }
 
         return match ($order->payments->first()?->method) {

@@ -154,7 +154,7 @@ test('an owner cannot settle another store\'s suki', function () {
     [, $other] = ownerWithStore();
     $customer = Customer::factory()->create(['store_id' => $other->id]);
 
-    $this->actingAs($user)->post(route('utang.settle', $customer))->assertForbidden();
+    $this->actingAs($user)->post(route('utang.settle', $customer))->assertNotFound();
 });
 
 test('products can be added and restocked', function () {
@@ -182,7 +182,7 @@ test('an owner cannot restock another store\'s product', function () {
     [, $other] = ownerWithStore();
     $product = stockedProduct($other);
 
-    $this->actingAs($user)->post(route('products.restock', $product))->assertForbidden();
+    $this->actingAs($user)->post(route('products.restock', $product))->assertNotFound();
 });
 
 test('users without a store cannot ring up sales', function () {
@@ -252,9 +252,9 @@ test('an owner cannot edit or delete another store\'s product', function () {
         'name' => 'Hijacked',
         'price' => '1',
         'low_stock_threshold' => 1,
-    ])->assertForbidden();
-    $this->actingAs($user)->delete(route('products.destroy', $product))->assertForbidden();
-    $this->actingAs($user)->post(route('products.adjust', $product), ['type' => 'add', 'quantity' => 1])->assertForbidden();
+    ])->assertNotFound();
+    $this->actingAs($user)->delete(route('products.destroy', $product))->assertNotFound();
+    $this->actingAs($user)->post(route('products.adjust', $product), ['type' => 'add', 'quantity' => 1])->assertNotFound();
 });
 
 test('stock can be added to, removed from or set', function () {
@@ -366,7 +366,7 @@ test('an owner cannot refund another store\'s order', function () {
     [, $other] = ownerWithStore();
     $order = Order::factory()->create(['store_id' => $other->id]);
 
-    $this->actingAs($user)->post(route('orders.refund', $order))->assertForbidden();
+    $this->actingAs($user)->post(route('orders.refund', $order))->assertNotFound();
 });
 
 test('sales between midnight and 8 AM Manila time count as today', function () {
@@ -433,4 +433,115 @@ test('utang sales are refused when the store has turned utang off', function () 
 
     $this->actingAs($user)->get(route('dashboard'))
         ->assertInertia(fn ($page) => $page->where('store.utangEnabled', false));
+});
+
+test('a sale is refused when the price changed since the basket was built', function () {
+    [$user, $store] = ownerWithStore();
+    $product = stockedProduct($store, ['price_cents' => 2000]);
+
+    $this->actingAs($user)->post(route('orders.store'), [
+        'items' => [['product_id' => $product->id, 'quantity' => 2]],
+        'payment' => 'cash',
+        'expected_total_cents' => 3200,
+    ])->assertSessionHasErrors('items');
+
+    expect(Order::count())->toBe(0)
+        ->and($product->refresh()->stock)->toBe(10);
+
+    $this->actingAs($user)->post(route('orders.store'), [
+        'items' => [['product_id' => $product->id, 'quantity' => 2]],
+        'payment' => 'cash',
+        'expected_total_cents' => 4000,
+    ])->assertSessionDoesntHaveErrors();
+
+    expect(Order::count())->toBe(1);
+});
+
+test('suki names match without regard to capitals', function () {
+    [$user, $store] = ownerWithStore();
+    $product = stockedProduct($store);
+
+    foreach (['Ate Rose', 'ate rose  '] as $name) {
+        $this->actingAs($user)->post(route('orders.store'), [
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'payment' => 'utang',
+            'customer_name' => $name,
+        ]);
+    }
+
+    expect(Customer::count())->toBe(1)
+        ->and(Order::count())->toBe(2);
+});
+
+test('products cannot be free', function () {
+    [$user] = ownerWithStore();
+
+    $this->actingAs($user)->post(route('products.store'), [
+        'name' => 'Freebie',
+        'price' => '0',
+        'stock' => 5,
+    ])->assertSessionHasErrors('price');
+});
+
+test('a settled utang order still counts as utang in the payment mix', function () {
+    [$user, $store] = ownerWithStore();
+    $product = stockedProduct($store);
+
+    $this->actingAs($user)->post(route('orders.store'), [
+        'items' => [['product_id' => $product->id, 'quantity' => 1]],
+        'payment' => 'utang',
+        'customer_name' => 'Kuya Ben',
+    ]);
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->where('data.utangTodayCents', 1600)
+            ->where('data.payments.utang', 1));
+
+    $this->actingAs($user)->post(route('utang.settle', Customer::sole()));
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->where('data.utangTodayCents', 0)
+            ->where('data.payments.utang', 1)
+            ->where('data.payments.cash', 0)
+            ->where('data.orders.0.payment', 'Utang (paid)'));
+});
+
+test('orders are listed 25 to a page', function () {
+    [$user, $store] = ownerWithStore();
+
+    Order::factory()->count(30)->create(['store_id' => $store->id]);
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->has('data.orders', 25)
+            ->where('data.ordersPage', 1)
+            ->where('data.ordersLastPage', 2));
+
+    $this->actingAs($user)->get(route('dashboard', ['orders_page' => 2]))
+        ->assertInertia(fn ($page) => $page
+            ->has('data.orders', 5)
+            ->where('data.ordersPage', 2));
+});
+
+test('the product list can be searched and is capped', function () {
+    [$user, $store] = ownerWithStore();
+
+    stockedProduct($store, ['name' => 'Coke Mismo', 'stock' => 2]);
+    stockedProduct($store, ['name' => 'Sprite Mismo']);
+    Product::factory()->count(110)->create(['store_id' => $store->id, 'stock' => 50, 'low_stock_threshold' => 5]);
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->has('data.inventory', 100)
+            ->where('data.productCount', 112)
+            ->where('data.lowStockCount', 1)
+            ->where('data.lowStock.0.name', 'Coke Mismo'));
+
+    $this->actingAs($user)->get(route('dashboard', ['q' => 'mismo']))
+        ->assertInertia(fn ($page) => $page
+            ->has('data.inventory', 2)
+            ->where('data.inventoryMatches', 2)
+            ->where('data.lowStockCount', 1));
 });

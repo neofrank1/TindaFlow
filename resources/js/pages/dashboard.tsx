@@ -1,6 +1,6 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { Copy, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
@@ -11,7 +11,7 @@ import OrdersPanel from '@/components/dashboard/orders-panel';
 import PosDrawer from '@/components/dashboard/pos-drawer';
 import StoreNav from '@/components/dashboard/store-nav';
 import type { View } from '@/components/dashboard/store-nav';
-import { hourLabel, isLow, peso } from '@/components/dashboard/types';
+import { hourLabel, peso } from '@/components/dashboard/types';
 import type {
     DashboardData,
     InventoryItem,
@@ -196,10 +196,45 @@ export default function Dashboard({
         setView(v);
     };
 
+    const [query, setQuery] = useState('');
+    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // Reload only the dashboard data for a search or an orders page.
+    const reload = (params: { q?: string; orders_page?: number }) =>
+        router.get(
+            '/dashboard',
+            {
+                q: params.q || undefined,
+                orders_page:
+                    params.orders_page && params.orders_page > 1
+                        ? params.orders_page
+                        : undefined,
+            },
+            {
+                only: ['data'],
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+            },
+        );
+
+    const search = (value: string) => {
+        setQuery(value);
+
+        if (timer.current) {
+            clearTimeout(timer.current);
+        }
+
+        timer.current = setTimeout(() => reload({ q: value.trim() }), 300);
+    };
+
     const inventory: InventoryItem[] = data?.inventory ?? [];
+    const productCount = data?.productCount ?? 0;
     const suki = data?.utang ?? [];
     const hourly = data?.hourly ?? [];
-    const lowItems = inventory.filter(isLow);
+    const lowItems = data?.lowStock ?? [];
+    const lowCount = data?.lowStockCount ?? 0;
+    const alerts = store?.lowStockAlerts ?? true;
     const todaysSales = data?.todaysSalesCents ?? 0;
     const ordersCount = data?.ordersCount ?? 0;
     const average = ordersCount > 0 ? Math.round(todaysSales / ordersCount) : 0;
@@ -372,6 +407,13 @@ export default function Dashboard({
                                             data?.yesterdaySalesCents ?? 0,
                                         )}
                                     </p>
+                                    {(data?.utangTodayCents ?? 0) > 0 && (
+                                        <p className="mt-1 text-[11px] text-amber-200">
+                                            Includes{' '}
+                                            {peso(data?.utangTodayCents ?? 0)}{' '}
+                                            on utang, not yet collected
+                                        </p>
+                                    )}
                                 </Card>
                                 <Card className="p-5">
                                     <p className="text-xs font-medium text-slate-400">
@@ -401,21 +443,23 @@ export default function Dashboard({
                                             : 'Per order, today'}
                                     </p>
                                 </Card>
-                                <button
-                                    type="button"
-                                    onClick={() => go('inventory')}
-                                    className="rounded-2xl border border-amber-300 bg-amber-100 p-5 text-left text-navy-950 shadow-lg transition-all hover:brightness-95"
-                                >
-                                    <p className="text-xs font-semibold text-amber-950/80">
-                                        Low stock items
-                                    </p>
-                                    <p className="mt-2 font-display text-2xl font-extrabold tabular-nums sm:text-3xl">
-                                        {lowItems.length}
-                                    </p>
-                                    <span className="mt-2 inline-block text-xs font-bold text-amber-950 underline underline-offset-2">
-                                        Review inventory →
-                                    </span>
-                                </button>
+                                {alerts && (
+                                    <button
+                                        type="button"
+                                        onClick={() => go('inventory')}
+                                        className="rounded-2xl border border-amber-300 bg-amber-100 p-5 text-left text-navy-950 shadow-lg transition-all hover:brightness-95"
+                                    >
+                                        <p className="text-xs font-semibold text-amber-950/80">
+                                            Low stock items
+                                        </p>
+                                        <p className="mt-2 font-display text-2xl font-extrabold tabular-nums sm:text-3xl">
+                                            {lowCount}
+                                        </p>
+                                        <span className="mt-2 inline-block text-xs font-bold text-amber-950 underline underline-offset-2">
+                                            Review inventory →
+                                        </span>
+                                    </button>
+                                )}
                             </div>
 
                             <div className="grid gap-5 lg:grid-cols-12">
@@ -683,12 +727,12 @@ export default function Dashboard({
                                         <div className="space-y-2.5 text-xs">
                                             {lowItems.length === 0 && (
                                                 <p className="text-slate-400">
-                                                    {inventory.length === 0
+                                                    {productCount === 0
                                                         ? 'No products added yet.'
                                                         : 'Everything is stocked.'}
                                                 </p>
                                             )}
-                                            {lowItems.slice(0, 3).map((i) => (
+                                            {lowItems.map((i) => (
                                                 <div
                                                     key={i.id}
                                                     className="flex items-center justify-between gap-2"
@@ -726,8 +770,8 @@ export default function Dashboard({
                                         Orders
                                     </h2>
                                     <p className="text-xs text-slate-400">
-                                        Your latest 50 orders. Open one to see
-                                        the items or to refund it.
+                                        Newest first, 25 to a page. Open one to
+                                        see the items or to refund it.
                                     </p>
                                 </div>
                                 <button
@@ -740,6 +784,49 @@ export default function Dashboard({
                             </div>
                             <Card className="p-5">
                                 <OrdersPanel orders={data?.orders ?? []} />
+                                {(data?.ordersLastPage ?? 1) > 1 && (
+                                    <div className="mt-4 flex items-center justify-between border-t border-slate-800 pt-3 text-xs">
+                                        <button
+                                            type="button"
+                                            disabled={
+                                                (data?.ordersPage ?? 1) <= 1
+                                            }
+                                            onClick={() =>
+                                                reload({
+                                                    q: query.trim(),
+                                                    orders_page:
+                                                        (data?.ordersPage ??
+                                                            1) - 1,
+                                                })
+                                            }
+                                            className="rounded-lg border border-slate-700 px-3 py-1.5 font-semibold text-slate-200 hover:bg-navy-750 disabled:opacity-40"
+                                        >
+                                            ← Newer
+                                        </button>
+                                        <span className="text-slate-400 tabular-nums">
+                                            Page {data?.ordersPage} of{' '}
+                                            {data?.ordersLastPage}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            disabled={
+                                                (data?.ordersPage ?? 1) >=
+                                                (data?.ordersLastPage ?? 1)
+                                            }
+                                            onClick={() =>
+                                                reload({
+                                                    q: query.trim(),
+                                                    orders_page:
+                                                        (data?.ordersPage ??
+                                                            1) + 1,
+                                                })
+                                            }
+                                            className="rounded-lg border border-slate-700 px-3 py-1.5 font-semibold text-slate-200 hover:bg-navy-750 disabled:opacity-40"
+                                        >
+                                            Older →
+                                        </button>
+                                    </div>
+                                )}
                             </Card>
                         </div>
                     )}
@@ -766,17 +853,44 @@ export default function Dashboard({
                                 </button>
                             </div>
                             <AddProduct />
-                            {inventory.length === 0 && (
+                            {productCount === 0 && (
                                 <StarterPackLoader chosen={starterPacks} />
                             )}
                             <Card className="p-5">
-                                {inventory.length === 0 ? (
+                                {productCount === 0 ? (
                                     <Empty>
                                         No products yet. Add your first paninda
                                         above or start from a starter pack.
                                     </Empty>
                                 ) : (
-                                    <InventoryTable items={inventory} />
+                                    <>
+                                        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                            <input
+                                                type="search"
+                                                value={query}
+                                                onChange={(e) =>
+                                                    search(e.target.value)
+                                                }
+                                                placeholder="Search products"
+                                                aria-label="Search products"
+                                                className="w-full max-w-xs rounded-xl border border-slate-700 bg-navy-900 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                                            />
+                                            <span className="text-[11px] text-slate-400 tabular-nums">
+                                                Showing {inventory.length} of{' '}
+                                                {data?.inventoryMatches ?? 0}
+                                                {query.trim() !== ''
+                                                    ? ' matches'
+                                                    : ' products'}
+                                            </span>
+                                        </div>
+                                        {inventory.length === 0 ? (
+                                            <Empty>
+                                                No products match “{query}”.
+                                            </Empty>
+                                        ) : (
+                                            <InventoryTable items={inventory} />
+                                        )}
+                                    </>
                                 )}
                             </Card>
                         </div>
@@ -866,7 +980,11 @@ export default function Dashboard({
             <PosDrawer
                 open={drawer}
                 items={inventory}
+                totalProducts={productCount}
+                query={query}
+                onSearch={search}
                 utangEnabled={store?.utangEnabled ?? true}
+                gcashNumber={store?.gcashNumber ?? null}
                 onClose={() => setDrawer(false)}
                 onAddProducts={() => {
                     setDrawer(false);

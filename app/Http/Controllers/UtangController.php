@@ -18,7 +18,8 @@ class UtangController extends Controller
     {
         $store = $request->user()?->store;
 
-        abort_if($store === null || $customer->store_id !== $store->id, 403);
+        abort_if($store === null, 403);
+        abort_if($customer->store_id !== $store->id, 404);
 
         DB::transaction(function () use ($customer): void {
             $orders = $customer->orders()

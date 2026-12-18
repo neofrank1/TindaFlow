@@ -5,6 +5,8 @@ export type StoreInfo = {
     businessType: string;
     plan: string;
     utangEnabled: boolean;
+    lowStockAlerts: boolean;
+    gcashNumber: string | null;
     trialEndsAt: string | null;
 };
 
@@ -53,8 +55,15 @@ export type DashboardData = {
     payments: { cash: number; ewallet: number; utang: number };
     recentOrders: RecentOrder[];
     orders: OrderRow[];
+    ordersPage: number;
+    ordersLastPage: number;
+    utangTodayCents: number;
     topProducts: { name: string; sold: number }[];
     inventory: InventoryItem[];
+    inventoryMatches: number;
+    productCount: number;
+    lowStockCount: number;
+    lowStock: InventoryItem[];
     utang: UtangCard[];
 };
 

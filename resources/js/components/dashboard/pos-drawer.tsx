@@ -12,7 +12,11 @@ import { cn } from '@/lib/utils';
 type Props = {
     open: boolean;
     items: InventoryItem[];
+    totalProducts: number;
+    query: string;
+    onSearch: (query: string) => void;
     utangEnabled: boolean;
+    gcashNumber: string | null;
     onClose: () => void;
     onAddProducts: () => void;
 };
@@ -28,11 +32,17 @@ const allMethods: { value: PaymentChoice; label: string }[] = [
 export default function PosDrawer({
     open,
     items,
+    totalProducts,
+    query,
+    onSearch,
     utangEnabled,
+    gcashNumber,
     onClose: closeDrawer,
     onAddProducts,
 }: Props) {
-    const [basket, setBasket] = useState<Record<number, number>>({});
+    const [basket, setBasket] = useState<
+        Record<number, { item: InventoryItem; qty: number }>
+    >({});
     const [payment, setPayment] = useState<PaymentChoice>('cash');
     const [customer, setCustomer] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -62,11 +72,12 @@ export default function PosDrawer({
     const methods = utangEnabled
         ? allMethods
         : allMethods.filter((m) => m.value !== 'utang');
-    const lines = Object.entries(basket).flatMap(([id, qty]) => {
-        const item = items.find((i) => i.id === Number(id));
-
-        return item ? [{ item, qty }] : [];
-    });
+    // Prefer the freshest copy of a product (price and stock) when it is in
+    // the current list; fall back to what was tapped if a search hid it.
+    const lines = Object.values(basket).map(({ item, qty }) => ({
+        item: items.find((i) => i.id === item.id) ?? item,
+        qty,
+    }));
     const total = lines.reduce((n, l) => n + l.item.priceCents * l.qty, 0);
 
     const complete = () => {
@@ -85,6 +96,7 @@ export default function PosDrawer({
                 })),
                 payment,
                 customer_name: payment === 'utang' ? customer : null,
+                expected_total_cents: total,
             },
             {
                 preserveScroll: true,
@@ -138,7 +150,22 @@ export default function PosDrawer({
                 </div>
 
                 <div className="custom-scrollbar flex-1 space-y-4 overflow-y-auto py-4">
-                    {items.length === 0 ? (
+                    {totalProducts > 0 && (
+                        <input
+                            type="search"
+                            value={query}
+                            onChange={(e) => onSearch(e.target.value)}
+                            placeholder={`Search ${totalProducts} products`}
+                            aria-label="Search products"
+                            className="w-full rounded-xl border border-slate-700 bg-navy-900 px-3 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                        />
+                    )}
+                    {totalProducts > 0 && items.length === 0 && (
+                        <p className="text-center text-xs text-slate-400">
+                            No products match “{query}”.
+                        </p>
+                    )}
+                    {totalProducts === 0 ? (
                         <div className="rounded-2xl border border-dashed border-slate-700 p-6 text-center">
                             <p className="text-sm font-semibold text-white">
                                 No paninda yet
@@ -161,12 +188,17 @@ export default function PosDrawer({
                                     key={item.id}
                                     type="button"
                                     disabled={
-                                        item.stock - (basket[item.id] ?? 0) <= 0
+                                        item.stock -
+                                            (basket[item.id]?.qty ?? 0) <=
+                                        0
                                     }
                                     onClick={() =>
                                         setBasket((b) => ({
                                             ...b,
-                                            [item.id]: (b[item.id] ?? 0) + 1,
+                                            [item.id]: {
+                                                item,
+                                                qty: (b[item.id]?.qty ?? 0) + 1,
+                                            },
                                         }))
                                     }
                                     className="tactile-btn flex flex-col justify-between rounded-xl border border-slate-800 bg-navy-900 p-3 text-left hover:border-sky-400 hover:bg-navy-800 disabled:opacity-40"
@@ -256,6 +288,15 @@ export default function PosDrawer({
                             </button>
                         ))}
                     </div>
+                    {(payment === 'gcash' || payment === 'maya') &&
+                        gcashNumber && (
+                            <p className="text-[11px] text-slate-400">
+                                Customer pays to{' '}
+                                <span className="font-mono font-semibold text-sky-300">
+                                    {gcashNumber}
+                                </span>
+                            </p>
+                        )}
                     {payment === 'utang' && (
                         <div>
                             <input
