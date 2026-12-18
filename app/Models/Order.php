@@ -52,6 +52,19 @@ class Order extends Model
         ];
     }
 
+    public function balanceCents(): int
+    {
+        if (array_key_exists('payments_sum_amount_cents', $this->attributes)) {
+            $paid = $this->attributes['payments_sum_amount_cents'];
+        } elseif ($this->relationLoaded('payments')) {
+            $paid = $this->payments->sum('amount_cents');
+        } else {
+            $paid = $this->payments()->sum('amount_cents');
+        }
+
+        return max(0, $this->total_cents - (int) $paid);
+    }
+
     /**
      * @return BelongsTo<Customer, $this>
      */
@@ -81,6 +94,7 @@ class Order extends Model
      */
     public function payments(): HasMany
     {
-        return $this->hasMany(Payment::class);
+        return $this->hasMany(Payment::class)
+            ->withAttributes(['store_id' => $this->store_id], asConditions: false);
     }
 }

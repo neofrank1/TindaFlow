@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $store_id
  * @property int $order_id
  * @property PaymentMethod $method
  * @property int $amount_cents
@@ -20,7 +21,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['order_id', 'method', 'amount_cents', 'reference', 'paid_at'])]
+#[Fillable(['store_id', 'order_id', 'method', 'amount_cents', 'reference', 'paid_at'])]
 class Payment extends Model
 {
     /** @use HasFactory<PaymentFactory> */

@@ -21,6 +21,7 @@ class PaymentFactory extends Factory
     {
         return [
             'order_id' => Order::factory(),
+            'store_id' => fn (array $attributes) => Order::whereKey($attributes['order_id'])->value('store_id'),
             'method' => PaymentMethod::Cash,
             'amount_cents' => fake()->numberBetween(1000, 100000),
             'reference' => null,

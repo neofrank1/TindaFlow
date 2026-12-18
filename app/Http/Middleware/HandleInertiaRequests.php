@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Enums\OrderStatus;
+use App\Models\Order;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -65,7 +66,10 @@ class HandleInertiaRequests extends Middleware
             'utangCents' => (int) $store->orders()
                 ->where('status', OrderStatus::Pending)
                 ->whereNotNull('customer_id')
-                ->sum('total_cents'),
+                ->select('id', 'total_cents')
+                ->withSum('payments', 'amount_cents')
+                ->get()
+                ->sum(fn (Order $order) => $order->balanceCents()),
         ];
     }
 }

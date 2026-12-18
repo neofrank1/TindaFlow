@@ -37,6 +37,8 @@ export default function OrdersPanel({ orders }: { orders: OrderRow[] }) {
         <ul className="divide-y divide-slate-800/70">
             {orders.map((o) => {
                 const expanded = open === o.id;
+                const partial =
+                    o.status === 'Pending' && o.balanceCents < o.totalCents;
 
                 return (
                     <li key={o.id} className="py-3">
@@ -101,7 +103,14 @@ export default function OrdersPanel({ orders }: { orders: OrderRow[] }) {
                                         </li>
                                     ))}
                                 </ul>
-                                {o.status !== 'Refunded' && (
+                                {partial && (
+                                    <p className="mt-3 border-t border-slate-800 pt-3 text-amber-200">
+                                        {peso(o.balanceCents)} remaining.
+                                        Partially paid orders cannot be voided
+                                        or refunded.
+                                    </p>
+                                )}
+                                {!partial && o.status !== 'Refunded' && (
                                     <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-800 pt-3">
                                         {confirm === o.id ? (
                                             <>

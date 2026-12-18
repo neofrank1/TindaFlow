@@ -5,6 +5,7 @@ import {
     LayoutGrid,
     ReceiptText,
     ShieldCheck,
+    Users,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { peso } from '@/components/dashboard/types';
@@ -12,7 +13,7 @@ import { navBase, navOff, navOn } from '@/layouts/store-shell';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 
-export type View = 'dashboard' | 'orders' | 'inventory' | 'utang';
+export type View = 'dashboard' | 'orders' | 'inventory' | 'utang' | 'customers';
 
 type Props = {
     /** The dashboard passes these to switch views in place. Other pages leave them out and get links. */
@@ -66,6 +67,7 @@ export default function StoreNav({ active, onView, onPos }: Props) {
             orders: '?view=orders',
             inventory: '?view=inventory',
             utang: '?view=utang',
+            customers: '?view=customers',
         }[key];
 
         return (
@@ -110,6 +112,11 @@ export default function StoreNav({ active, onView, onPos }: Props) {
                 <span className="font-mono text-[10px] text-slate-400 tabular-nums">
                     {peso(navCounts.utangCents)}
                 </span>,
+            )}
+            {item(
+                'customers',
+                'Suki',
+                <Users className="size-4 text-emerald-400" />,
             )}
             {auth.user?.is_superadmin && (
                 <Link href="/superadmin" className={cn(navBase, navOff)}>

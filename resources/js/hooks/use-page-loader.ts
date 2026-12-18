@@ -7,6 +7,7 @@ const viewTitles: Record<string, string> = {
     orders: 'Orders',
     inventory: 'Paninda & Stock',
     utang: 'Suki Utang',
+    customers: 'Suki',
 };
 
 // Kept outside React so the spinner survives the shell remounting between pages.
@@ -44,6 +45,10 @@ export function showViewLoader(title: string) {
 function titleFor(url: URL): string {
     if (url.pathname.startsWith('/settings')) {
         return 'Settings';
+    }
+
+    if (url.pathname.startsWith('/customers/')) {
+        return 'Suki';
     }
 
     if (url.pathname === '/dashboard') {

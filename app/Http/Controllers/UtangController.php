@@ -2,40 +2,33 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\OrderStatus;
+use App\Actions\Utang\ApplyPayment;
 use App\Enums\PaymentMethod;
 use App\Models\Customer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class UtangController extends Controller
 {
-    /**
-     * Mark everything a suki owes as paid in cash.
-     */
-    public function settle(Request $request, Customer $customer): RedirectResponse
+    public function pay(Request $request, Customer $customer, ApplyPayment $apply): RedirectResponse
     {
-        $store = $request->user()?->store;
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0', 'regex:/^\d{0,16}(?:\.\d{1,2})?$/'],
+            'method' => ['required', Rule::enum(PaymentMethod::class)],
+        ]);
 
-        abort_if($store === null, 403);
-        abort_if($customer->store_id !== $store->id, 404);
+        // Keep centavos exact without converting the submitted amount to a float.
+        [$pesos, $fraction] = array_pad(explode('.', (string) $data['amount']), 2, '');
+        $cents = (int) $pesos * 100 + (int) str_pad($fraction, 2, '0');
+        $apply->handle($customer, PaymentMethod::from($data['method']), $cents);
 
-        DB::transaction(function () use ($customer): void {
-            $orders = $customer->orders()
-                ->where('status', OrderStatus::Pending)
-                ->lockForUpdate()
-                ->get();
+        return back();
+    }
 
-            foreach ($orders as $order) {
-                $order->update(['status' => OrderStatus::Paid]);
-                $order->payments()->create([
-                    'method' => PaymentMethod::Cash,
-                    'amount_cents' => $order->total_cents,
-                    'paid_at' => now(),
-                ]);
-            }
-        });
+    public function settle(Customer $customer, ApplyPayment $apply): RedirectResponse
+    {
+        $apply->handle($customer, PaymentMethod::Cash);
 
         return back();
     }

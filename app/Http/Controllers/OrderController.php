@@ -146,6 +146,10 @@ class OrderController extends Controller
                 throw ValidationException::withMessages(['order' => __('This order was already refunded.')]);
             }
 
+            if ($locked->status === OrderStatus::Pending && $locked->payments()->exists()) {
+                throw ValidationException::withMessages(['order' => __('A partially paid order cannot be voided or refunded.')]);
+            }
+
             foreach ($locked->items as $item) {
                 if ($item->product_id !== null) {
                     Product::withTrashed()->whereKey($item->product_id)->increment('stock', $item->quantity);
