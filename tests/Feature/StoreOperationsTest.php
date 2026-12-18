@@ -545,3 +545,49 @@ test('the product list can be searched and is capped', function () {
             ->where('data.inventoryMatches', 2)
             ->where('data.lowStockCount', 1));
 });
+
+test('refunding a cash sale removes only its payments from collections', function () {
+    [$user, $store] = ownerWithStore();
+    $product = stockedProduct($store);
+    $this->actingAs($user);
+
+    foreach (['cash', 'gcash'] as $method) {
+        $this->post(route('orders.store'), [
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'payment' => $method,
+        ])->assertSessionHasNoErrors();
+    }
+
+    $this->get('/dashboard')->assertInertia(fn ($page) => $page->where('data.collectedTodayCents', 3200));
+    $this->post(route('orders.refund', Order::oldest('id')->firstOrFail()))->assertSessionHasNoErrors();
+    $this->get('/dashboard')->assertInertia(fn ($page) => $page->where('data.collectedTodayCents', 1600));
+});
+
+test('refunding a settled tab excludes every installment and preserves the suki history', function () {
+    [$user, $store] = ownerWithStore();
+    $product = stockedProduct($store);
+    $this->actingAs($user)->post(route('orders.store'), [
+        'items' => [['product_id' => $product->id, 'quantity' => 2]],
+        'payment' => 'utang',
+        'customer_name' => 'Ate Rose',
+    ])->assertSessionHasNoErrors();
+
+    $suki = Customer::sole();
+    $url = route('utang.payments', $suki);
+    $this->post($url, ['amount' => 12, 'method' => 'maya'])->assertSessionHasNoErrors();
+    $this->get('/dashboard')->assertInertia(fn ($page) => $page
+        ->where('data.collectedTodayCents', 1200)
+        ->where('data.utang.0.balanceCents', 2000));
+
+    $this->post($url, ['amount' => 20, 'method' => 'cash'])->assertSessionHasNoErrors();
+    $this->get(route('customers.show', $suki))->assertInertia(fn ($page) => $page
+        ->where('customer.balanceCents', 0)->where('orders.0.status', 'Paid')->has('payments', 2));
+    $this->get('/dashboard')->assertInertia(fn ($page) => $page->where('data.collectedTodayCents', 3200));
+
+    $this->post(route('orders.refund', Order::sole()))->assertSessionHasNoErrors();
+    $this->get('/dashboard')->assertInertia(fn ($page) => $page
+        ->where('data.collectedTodayCents', 0)->where('data.todaysSalesCents', 0)->has('data.utang', 0));
+    $this->get(route('customers.show', $suki))->assertInertia(fn ($page) => $page
+        ->where('orders.0.status', 'Refunded')->has('payments', 2));
+    expect($product->refresh()->stock)->toBe(10);
+});

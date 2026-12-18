@@ -25,8 +25,12 @@ class ApplyPayment
 
             $orders->loadSum('payments', 'amount_cents');
             $balance = $orders->sum(fn (Order $order) => $order->balanceCents());
-            $remaining = $amountCents ?? $balance;
 
+            if ($amountCents === null && $balance === 0) {
+                return;
+            }
+
+            $remaining = $amountCents ?? $balance;
             if ($remaining <= 0 || $remaining > $balance) {
                 throw ValidationException::withMessages([
                     'amount' => __('Enter a positive amount within the current balance of ₱:balance.', [

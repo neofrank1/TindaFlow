@@ -18,10 +18,12 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::get('customers/{customer}', [CustomerController::class, 'show'])
+        ->middleware(EnsureCustomerBelongsToStore::class)->name('customers.show');
+
     Route::middleware('throttle:120,1')->group(function () {
-        Route::get('dashboard', DashboardController::class)->name('dashboard');
         Route::middleware(EnsureCustomerBelongsToStore::class)->group(function () {
-            Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
             Route::patch('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
             Route::post('utang/{customer}/payments', [UtangController::class, 'pay'])->name('utang.payments');
             Route::post('utang/{customer}/settle', [UtangController::class, 'settle'])->name('utang.settle');

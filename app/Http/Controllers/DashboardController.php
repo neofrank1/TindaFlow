@@ -218,6 +218,7 @@ class DashboardController extends Controller
                 ->where('store_id', $store->id)
                 ->where('paid_at', '>=', $startOfToday)
                 ->where('paid_at', '<', $startOfTomorrow)
+                ->whereRelation('order', 'status', '!=', OrderStatus::Refunded)
                 ->sum('amount_cents'),
             'todaysSalesCents' => (int) $today->sum('total_cents'),
             'yesterdaySalesCents' => (int) $yesterday->sum('total_cents'),

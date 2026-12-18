@@ -164,3 +164,22 @@ test('orders and allocations have separate newest-first history pages', function
         ->has('orders', 1)->where('orders.0.id', $this->order->id)
         ->has('payments', 1)->where('payments.0.id', Payment::min('id')));
 });
+
+test('dashboard searches and suki history leave the write rate limit untouched', function () {
+    $this->get('/dashboard?view=customers&q=Rose')->assertOk()->assertHeaderMissing('X-RateLimit-Limit');
+    $this->get(route('customers.show', $this->suki))->assertOk()->assertHeaderMissing('X-RateLimit-Limit');
+
+    $this->post($this->url, ['amount' => 1, 'method' => 'cash'])
+        ->assertSessionHasNoErrors()
+        ->assertHeader('X-RateLimit-Limit', 120)
+        ->assertHeader('X-RateLimit-Remaining', 119);
+});
+
+test('settling an already clear balance does nothing and explicit payments are still rejected', function () {
+    $settle = route('utang.settle', $this->suki);
+    $this->post($settle)->assertSessionHasNoErrors();
+    $this->post($settle)->assertSessionHasNoErrors();
+    $this->post($this->url, ['amount' => 1, 'method' => 'cash'])->assertSessionHasErrors('amount');
+
+    expect(Payment::sole()->amount_cents)->toBe(5000);
+});
