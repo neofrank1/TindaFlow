@@ -1,8 +1,9 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { Copy, Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { toast } from 'sonner';
+import CustomersPanel from '@/components/dashboard/customers-panel';
 import {
     InventoryTable,
     StarterPackLoader,
@@ -11,6 +12,7 @@ import OrdersPanel from '@/components/dashboard/orders-panel';
 import PosDrawer from '@/components/dashboard/pos-drawer';
 import StoreNav from '@/components/dashboard/store-nav';
 import type { View } from '@/components/dashboard/store-nav';
+import TakePayment from '@/components/dashboard/take-payment';
 import { hourLabel, peso } from '@/components/dashboard/types';
 import type {
     DashboardData,
@@ -26,6 +28,7 @@ const titles: Record<View, string> = {
     orders: 'Orders',
     inventory: 'Paninda & Stock',
     utang: 'Suki Utang',
+    customers: 'Suki',
 };
 
 function Card({
@@ -170,25 +173,31 @@ export default function Dashboard({
     data: DashboardData | null;
     starterPacks?: string[];
 }) {
+    const { url } = usePage();
+    const params = new URL(url, window.location.origin).searchParams;
     const [view, setView] = useState<View>(() => {
-        const requested = new URLSearchParams(window.location.search).get(
-            'view',
-        );
+        const requested = params.get('view');
 
         return requested === 'inventory' ||
             requested === 'utang' ||
+            requested === 'customers' ||
             requested === 'orders'
             ? requested
             : 'dashboard';
     });
-    const [drawer, setDrawer] = useState(
-        () => new URLSearchParams(window.location.search).get('pos') === '1',
-    );
+    const [drawer, setDrawer] = useState(() => params.get('pos') === '1');
     const [hour, setHour] = useState<{ hour: number; cents: number } | null>(
         null,
     );
 
     const go = (v: View) => {
+        if (v === 'customers' || view === 'customers') {
+            if (timer.current) {
+                clearTimeout(timer.current);
+            }
+            router.get('/dashboard', { view: v });
+            return;
+        }
         if (v !== view) {
             showViewLoader(titles[v]);
         }
@@ -275,20 +284,6 @@ export default function Dashboard({
         );
     };
 
-    const settle = (id: number, name: string, balanceCents: number) => {
-        router.post(
-            `/utang/${id}/settle`,
-            {},
-            {
-                preserveScroll: true,
-                onSuccess: () =>
-                    toast.success(
-                        `Settled ${peso(balanceCents)} utang from ${name}!`,
-                    ),
-            },
-        );
-    };
-
     const copyCode = async () => {
         if (!store) {
             return;
@@ -308,14 +303,18 @@ export default function Dashboard({
 
     return (
         <>
-            <Head title="Dashboard" />
+            <Head title={titles[view]} />
             <StoreShell
                 title={titles[view]}
                 nav={
                     <StoreNav
                         active={view}
                         onView={go}
-                        onPos={() => setDrawer(true)}
+                        onPos={
+                            view === 'customers'
+                                ? undefined
+                                : () => setDrawer(true)
+                        }
                     />
                 }
             >
@@ -385,7 +384,14 @@ export default function Dashboard({
                                 </button>
                             </div>
 
-                            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                            <div
+                                className={cn(
+                                    'grid gap-4 sm:grid-cols-2',
+                                    alerts
+                                        ? 'xl:grid-cols-5'
+                                        : 'xl:grid-cols-4',
+                                )}
+                            >
                                 <Card className="p-5">
                                     <p className="text-xs font-medium text-slate-400">
                                         Today&apos;s sales
@@ -414,6 +420,17 @@ export default function Dashboard({
                                             on utang, not yet collected
                                         </p>
                                     )}
+                                </Card>
+                                <Card className="p-5">
+                                    <p className="text-xs font-medium text-slate-400">
+                                        Collected today
+                                    </p>
+                                    <p className="mt-2 font-display text-2xl font-extrabold text-emerald-400 tabular-nums sm:text-3xl">
+                                        {peso(data?.collectedTodayCents ?? 0)}
+                                    </p>
+                                    <p className="mt-2 text-xs text-slate-400">
+                                        Includes payments on older utang
+                                    </p>
                                 </Card>
                                 <Card className="p-5">
                                     <p className="text-xs font-medium text-slate-400">
@@ -896,6 +913,14 @@ export default function Dashboard({
                         </div>
                     )}
 
+                    {store && data && view === 'customers' && (
+                        <CustomersPanel
+                            customers={data.customers}
+                            matches={data.customerMatches}
+                            initialQuery={params.get('q') ?? ''}
+                        />
+                    )}
+
                     {store && view === 'utang' && (
                         <div className="space-y-5">
                             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -931,7 +956,12 @@ export default function Dashboard({
                                         <div>
                                             <div className="flex items-start justify-between gap-2">
                                                 <h4 className="font-display text-sm font-bold text-white">
-                                                    {u.name}
+                                                    <Link
+                                                        className="hover:underline"
+                                                        href={`/customers/${u.id}`}
+                                                    >
+                                                        {u.name}
+                                                    </Link>
                                                 </h4>
                                                 {u.since && (
                                                     <span className="rounded-md bg-amber-300/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
@@ -955,19 +985,7 @@ export default function Dashboard({
                                                     {peso(u.balanceCents)}
                                                 </span>
                                             </div>
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    settle(
-                                                        u.id,
-                                                        u.name,
-                                                        u.balanceCents,
-                                                    )
-                                                }
-                                                className="tactile-btn rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-400 hover:bg-emerald-500/25"
-                                            >
-                                                Mark paid
-                                            </button>
+                                            <TakePayment customer={u} />
                                         </div>
                                     </Card>
                                 ))}

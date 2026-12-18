@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\OrderStatus;
 use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -24,6 +25,22 @@ class Customer extends Model
 {
     /** @use HasFactory<CustomerFactory> */
     use HasFactory;
+
+    public function balanceCents(): int
+    {
+        $orders = $this->relationLoaded('pendingOrders')
+            ? $this->pendingOrders
+            : $this->pendingOrders()->where('store_id', $this->store_id)->get();
+
+        return (int) $orders->sum(fn (Order $order) => $order->balanceCents());
+    }
+
+    /** @return HasMany<Order, $this> */
+    public function pendingOrders(): HasMany
+    {
+        return $this->orders()->where('status', OrderStatus::Pending)
+            ->withSum('payments', 'amount_cents');
+    }
 
     /**
      * @return HasMany<Order, $this>

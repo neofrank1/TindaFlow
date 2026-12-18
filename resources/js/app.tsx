@@ -15,6 +15,7 @@ void createInertiaApp({
             case name === 'welcome':
                 return null;
             case name === 'dashboard':
+            case name === 'customer':
             case name === 'auth/register':
             case name === 'auth/login':
             case name === 'superadmin/login':

@@ -35,6 +35,7 @@ export type OrderRow = {
     payment: string;
     status: string;
     totalCents: number;
+    balanceCents: number;
     items: { name: string; quantity: number; unitPriceCents: number }[];
 };
 
@@ -46,7 +47,17 @@ export type UtangCard = {
     since: string | null;
 };
 
+export type CustomerRow = {
+    id: number;
+    name: string;
+    phone: string | null;
+    balanceCents: number;
+};
+
 export type DashboardData = {
+    customers: CustomerRow[];
+    customerMatches: number;
+    collectedTodayCents: number;
     todaysSalesCents: number;
     yesterdaySalesCents: number;
     ordersCount: number;

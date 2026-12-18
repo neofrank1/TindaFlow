@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
+use App\Models\Customer;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Store;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -21,6 +23,8 @@ class DashboardController extends Controller
     private const LAST_HOUR = 20;
 
     private const PRODUCT_LIMIT = 100;
+
+    private const CUSTOMER_LIMIT = 100;
 
     private const ORDERS_PER_PAGE = 25;
 
@@ -54,18 +58,22 @@ class DashboardController extends Controller
      */
     private function data(Store $store, Request $request): array
     {
-        $search = trim((string) $request->query('q', ''));
+        $directory = $request->query('view') === 'customers';
+        $queryText = trim($request->string('q')->toString());
+        $search = $directory ? '' : $queryText;
         // The database stores times in the app timezone, so convert the Manila
         // day boundaries before they are used in queries.
         $dbTimezone = (string) config('app.timezone');
         $manilaMidnight = Carbon::now(self::TIMEZONE)->startOfDay();
         $startOfToday = $manilaMidnight->copy()->setTimezone($dbTimezone);
+        $startOfTomorrow = $manilaMidnight->copy()->addDay()->setTimezone($dbTimezone);
         $startOfYesterday = $manilaMidnight->copy()->subDay()->setTimezone($dbTimezone);
 
         $today = $store->orders()
-            ->with('payments:id,order_id,method')
+            ->with('payments:id,order_id,method,amount_cents')
             ->where('status', '!=', OrderStatus::Refunded)
             ->where('created_at', '>=', $startOfToday)
+            ->where('created_at', '<', $startOfTomorrow)
             ->get();
 
         $yesterday = $store->orders()
@@ -101,6 +109,7 @@ class DashboardController extends Controller
             ->where('orders.store_id', $store->id)
             ->where('orders.status', '!=', OrderStatus::Refunded->value)
             ->where('orders.created_at', '>=', $startOfToday)
+            ->where('orders.created_at', '<', $startOfTomorrow)
             ->selectRaw('order_items.product_id as product_id, order_items.name as name, SUM(order_items.quantity) as sold')
             ->groupBy('order_items.product_id', 'order_items.name')
             ->orderByDesc('sold')
@@ -145,7 +154,7 @@ class DashboardController extends Controller
             ->values();
 
         $ordersPage = $store->orders()
-            ->with(['items', 'payments:id,order_id,method', 'customer:id,name'])
+            ->with(['items', 'payments:id,order_id,method,amount_cents', 'customer:id,name'])
             ->latest()
             ->orderByDesc('id')
             ->paginate(self::ORDERS_PER_PAGE, ['*'], 'orders_page');
@@ -159,6 +168,7 @@ class DashboardController extends Controller
                 'payment' => $this->paymentLabel($order),
                 'status' => $order->status->label(),
                 'totalCents' => $order->total_cents,
+                'balanceCents' => $order->balanceCents(),
                 'items' => $order->items->map(fn ($item) => [
                     'name' => $item->name,
                     'quantity' => $item->quantity,
@@ -167,26 +177,52 @@ class DashboardController extends Controller
             ])
             ->values();
 
-        $utang = $store->orders()
-            ->with('customer:id,name')
-            ->where('status', OrderStatus::Pending)
-            ->whereNotNull('customer_id')
-            ->get()
-            ->groupBy('customer_id')
-            ->map(fn ($orders) => [
-                'id' => $orders->first()?->customer_id,
-                'name' => $orders->first()?->customer->name ?? 'Suki',
-                'balanceCents' => (int) $orders->sum('total_cents'),
-                'orders' => $orders->count(),
-                'since' => $orders->min('created_at')?->copy()->setTimezone(self::TIMEZONE)->format('M j'),
+        $utang = $store->customers()
+            ->withWhereHas('pendingOrders', fn ($query) => $query->where('store_id', $store->id))
+            ->get(['id', 'name'])
+            ->map(fn (Customer $customer) => [
+                'id' => $customer->id,
+                'name' => $customer->name,
+                'balanceCents' => $customer->balanceCents(),
+                'orders' => $customer->pendingOrders->count(),
+                'since' => $customer->pendingOrders->min('created_at')?->copy()->setTimezone(self::TIMEZONE)->format('M j'),
             ])
             ->sortByDesc('balanceCents')
             ->values();
 
+        $customers = [];
+        $customerMatches = 0;
+        if ($directory) {
+            $matches = $store->customers();
+            if ($queryText !== '') {
+                $pattern = '%'.strtr($queryText, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+                $matches->whereRaw("(name like ? escape '!' or phone like ? escape '!')", [$pattern, $pattern]);
+            }
+
+            $customerMatches = (clone $matches)->count();
+            $balances = $utang->pluck('balanceCents', 'id');
+            $customers = $matches->orderBy('name')->orderBy('id')->limit(self::CUSTOMER_LIMIT)
+                ->get(['id', 'name', 'phone'])
+                ->map(fn (Customer $customer) => [
+                    'id' => $customer->id,
+                    'name' => $customer->name,
+                    'phone' => $customer->phone,
+                    'balanceCents' => $balances->get($customer->id, 0),
+                ]);
+        }
+
         return [
+            'customers' => $customers,
+            'customerMatches' => $customerMatches,
+            'collectedTodayCents' => (int) Payment::query()
+                ->where('store_id', $store->id)
+                ->where('paid_at', '>=', $startOfToday)
+                ->where('paid_at', '<', $startOfTomorrow)
+                ->whereRelation('order', 'status', '!=', OrderStatus::Refunded)
+                ->sum('amount_cents'),
             'todaysSalesCents' => (int) $today->sum('total_cents'),
             'yesterdaySalesCents' => (int) $yesterday->sum('total_cents'),
-            'utangTodayCents' => (int) $today->filter(fn (Order $order) => $order->status === OrderStatus::Pending)->sum('total_cents'),
+            'utangTodayCents' => (int) $today->filter(fn (Order $order) => $order->status === OrderStatus::Pending)->sum(fn (Order $order) => $order->balanceCents()),
             'ordersCount' => $today->count(),
             'yesterdayOrdersCount' => $yesterday->count(),
             'hourly' => collect($hourly)->map(fn ($cents, $hour) => [
